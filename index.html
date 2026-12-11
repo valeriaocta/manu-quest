@@ -14,6 +14,8 @@
  The OSM tiles are restyled with a CSS filter (search ".leaflet-tile-pane") to look like
  the light GTA 5 pause-menu map. (v1 backup: index-v1.html)
 =====================================================================================
+ SEND TO VAL: redeemed vouchers (post-redeem popup, My Vouchers list, voucher detail) have a
+   SEND TO VAL button -> sendVoucher(): navigator.share, else clipboard / execCommand copy.
 
  CONFIG (all in the <script> at the bottom, search for "CONFIG")
    REGIONS     id, name, bounds [[south,west],[north,east]], fog label position,
@@ -1188,7 +1190,7 @@ function renderPerks(){
   const vs=state.vouchers||[];
   h+='<div class="rhead" style="margin-top:26px"><span>MY VOUCHERS</span><small>'+vs.filter(v=>!v.used).length+' ready</small></div>';
   if(!vs.length) h+='<div class="empty">No vouchers yet. Earn some cash and redeem a perk.</div>';
-  else h+=[...vs].reverse().map(v=>'<div class="ticket '+(v.used?'used':'')+'"><div class="l"><small>VOUCHER FROM VAL · '+esc(v.code)+'</small><h4>'+esc(v.name)+'</h4><em>Claimed '+new Date(v.ts).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'})+(v.used?' · used':'')+'</em></div><div class="r">'+(v.used?'':'<button class="btn press" data-showv="'+esc(v.id)+'">SHOW TO VAL</button><button class="btn sec press" data-usev="'+esc(v.id)+'" style="color:#222;border-color:#222">MARK USED</button>')+'</div>'+(v.used?'<span class="stamp">USED</span>':'')+'</div>').join('');
+  else h+=[...vs].reverse().map(v=>'<div class="ticket '+(v.used?'used':'')+'"><div class="l"><small>VOUCHER FROM VAL · '+esc(v.code)+'</small><h4>'+esc(v.name)+'</h4><em>Claimed '+new Date(v.ts).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'})+(v.used?' · used':'')+'</em></div><div class="r">'+(v.used?'':'<button class="btn press" data-showv="'+esc(v.id)+'">SHOW TO VAL</button>')+'<button class="btn '+(v.used?'':'sec ')+'press" data-sendv="'+esc(v.id)+'" style="'+(v.used?'':'color:#222;border-color:#222;')+'min-height:40px">SEND TO VAL</button>'+(v.used?'':'<button class="btn sec press" data-usev="'+esc(v.id)+'" style="color:#222;border-color:#222">MARK USED</button>')+'</div>'+(v.used?'<span class="stamp">USED</span>':'')+'</div>').join('');
   $('#perksBody').innerHTML=h;
 }
 function renderLog(){
@@ -1418,12 +1420,38 @@ function askRedeem(id){
   $('#rdYes').onclick=()=>{
     const ts=Date.now();
     state.vouchers.push({id:'v_'+ts.toString(36),rid:r.id,name:r.name,desc:r.desc,icon:r.icon,price:r.price,ts,used:false,code:'VAL-'+(Math.abs(hash(r.id+ts))%9000+1000)});
-    saveState(); closeModal(); buzz([30,40,60]); renderAll(); toast('Voucher added to My Vouchers!');
+    saveState(); buzz([30,40,60]); renderAll();
+    const nv=state.vouchers[state.vouchers.length-1];
+    showModal(voucherCard(nv,'VOUCHER REDEEMED')+'<div class="row"><button class="btn sec press" data-close>CLOSE</button><button class="btn press" data-sendv="'+esc(nv.id)+'">SEND TO VAL</button></div>');
   };
+}
+function voucherCard(v,head){
+  return '<div class="vbig"><div class="ic">'+svg(v.icon)+'</div><small>'+head+'</small><h2>'+esc(v.name)+'</h2><p>'+esc(v.desc||'')+'</p><div class="code">'+esc(v.code)+'</div><p style="margin-top:10px;font-size:11px">'+money(v.price||0)+' · Claimed '+new Date(v.ts).toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric'})+'</p></div>';
+}
+function voucherText(v){
+  return '\uD83C\uDF9F\uFE0F VOUCHER REDEEMED!\n'+v.name+' ('+money(v.price||0)+')\n'+(v.desc?v.desc+'\n':'')+'Redeemed on '+new Date(v.ts).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'})+'\n\u2014 Manu';
+}
+function copyFallback(text){
+  const done=()=>toast('VOUCHER COPIED \u2014 SEND TO VAL');
+  const old=()=>{ try{ const ta=document.createElement('textarea'); ta.value=text; ta.setAttribute('readonly',''); ta.style.cssText='position:fixed;left:-9999px;top:0;opacity:0'; document.body.appendChild(ta); ta.select(); ta.setSelectionRange(0,text.length); document.execCommand('copy'); ta.remove(); }catch(e){} done(); };
+  try{ if(navigator.clipboard&&navigator.clipboard.writeText){ navigator.clipboard.writeText(text).then(done,old); return; } }catch(e){}
+  old();
+}
+function sendVoucher(id){
+  const v=state.vouchers.find(x=>x.id===id); if(!v) return;
+  const text=voucherText(v);
+  try{
+    if(navigator.share){
+      const p=navigator.share({title:'Voucher Redeemed',text});
+      if(p&&p.catch) p.catch(err=>{ if(err&&err.name==='AbortError') return; copyFallback(text); });
+      return;
+    }
+  }catch(e){ if(e&&e.name==='AbortError') return; }
+  copyFallback(text);
 }
 function showVoucher(id){
   const v=state.vouchers.find(x=>x.id===id); if(!v) return;
-  showModal('<div class="vbig"><div class="ic">'+svg(v.icon)+'</div><small>VOUCHER FROM VAL</small><h2>'+esc(v.name)+'</h2><p>'+esc(v.desc||'')+'</p><div class="code">'+esc(v.code)+'</div><p style="margin-top:10px;font-size:11px">Claimed '+new Date(v.ts).toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric'})+'</p></div><div class="row"><button class="btn sec press" data-close>CLOSE</button><button class="btn press" data-usev="'+esc(v.id)+'">MARK USED</button></div>');
+  showModal('<div class="vbig"><div class="ic">'+svg(v.icon)+'</div><small>VOUCHER FROM VAL</small><h2>'+esc(v.name)+'</h2><p>'+esc(v.desc||'')+'</p><div class="code">'+esc(v.code)+'</div><p style="margin-top:10px;font-size:11px">Claimed '+new Date(v.ts).toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric'})+'</p></div><div class="row"><button class="btn sec press" data-close>CLOSE</button><button class="btn press" data-sendv="'+esc(v.id)+'">SEND TO VAL</button></div>'+(v.used?'':'<div class="row"><button class="btn sec press" data-usev="'+esc(v.id)+'">MARK USED</button></div>'));
 }
 function rewardForm(id){
   const r=id?rewards.find(x=>x.id===id):{name:'',price:300,icon:'gift',desc:''};
@@ -1546,6 +1574,7 @@ document.addEventListener('click',e=>{
   if(d.undo){ phDel(d.undo+'_'+(+d.uts)); undoEntry(d.undo,+d.uts); saveState(); renderAll(); toast('Undone.'); return; }
   if(d.redeem) return askRedeem(d.redeem);
   if(d.showv) return showVoucher(d.showv);
+  if(d.sendv){ e.preventDefault(); e.stopPropagation(); sendVoucher(d.sendv); return; }
   if(d.usev){ const v=state.vouchers.find(x=>x.id===d.usev); if(v){ v.used=true; v.usedTs=Date.now(); saveState(); closeModal(); renderAll(); toast('Marked as used.'); if($('#gmPanel').classList.contains('on')) openGM(); } return; }
   if(d.addrw!==undefined) return rewardForm();
   if(d.editrw) return rewardForm(d.editrw);
