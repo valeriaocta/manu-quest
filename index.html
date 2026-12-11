@@ -1,0 +1,1459 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,maximum-scale=1">
+<meta name="theme-color" content="#000000">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Manu: The Quests</title>
+<!--
+=====================================================================================
+ MANU: THE QUESTS  -  a gift from Val        (v2: GTA 5 redesign + reward system)
+ Single file, no build step. Leaflet + OpenStreetMap tiles + Google Fonts come from CDNs.
+ The OSM tiles are restyled with a CSS filter (search ".leaflet-tile-pane") to look like
+ the light GTA 5 pause-menu map. (v1 backup: index-v1.html)
+=====================================================================================
+
+ CONFIG (all in the <script> at the bottom, search for "CONFIG")
+   REGIONS     id, name, bounds [[south,west],[north,east]], fog label position,
+               `open:true` = unlocked from the start, `unlock.total` = number of
+               completed quests (all regions together) that unlocks it.
+               Defaults: r1 Handschuhsheim + r2 Centre open; r3 Rest of Heidelberg at 5
+               done; r4 Walldorf at 9; r5 Mannheim at 13.
+               A region ALSO unlocks when any quest with  unlocks:"<regionId>"
+               (a "story quest") is completed.
+               Thresholds can be edited in Game Master mode (stored in localStorage).
+   QUESTS      DEFAULT_QUESTS array: id, title, region, objective, place, lat, lng,
+               rp (reputation points, was "xp"), cash ($), cat (blip type: val, gym, book,
+               coffee, gelato, friends, side, story), stats {sta,str,int,soc,chl: points},
+               reward (optional real-life treat line), heart ("Val will be proud" line),
+               note (Val's note on MISSION PASSED), unlocks (story quest -> region id).
+               Cash / cat / stats live in the QMETA table next to the seed.
+               status (locked/new/active/done) is DERIVED from progress, not stored.
+               Quests are seeded into localStorage once; after that the stored list wins
+               (Game Master edits/additions persist). Old v1 data is migrated.
+   RANKS       10 ranks with RP thresholds (Local ... Legend of the Neckar).
+   MEDALS      Bronze = "quick version" (x0.5 $, x0.6 RP), Silver = default (x1),
+               Gold = photo-proof box ticked or a short note written (x1.25 $ and RP).
+               Stats are always granted in full. Completion is never blocked.
+   STATS       STAMINA, STRENGTH, INTELLECT, SOCIAL, CHILL (10 segments each).
+   REWARDS     "PERKS" shop: real-life vouchers from Val, bought with $. Seeded once,
+               editable in Game Master mode (name, price, description, icon).
+   PIN         default 0729 (changeable in the Game Master panel).
+
+ GAME MASTER MODE: long-press (0.8 s) the "V" logo top-left, OR Settings > enter PIN.
+   Then: tap the map to add a quest, edit/delete quests (incl. $, RP, stat boosts, blip
+   type), add/edit/delete perks, edit unlock thresholds, mark vouchers used, reset,
+   export/import JSON (quests, thresholds, rewards, progress, vouchers).
+
+ localStorage keys: mq_state_v2, mq_quests_v2, mq_cfg_v2, mq_thresholds_v1, mq_rewards_v2, mq_seeded_v3, mq_seeded_v5
+   (v1 keys mq_state_v1 / mq_quests_v1 are read once and migrated).
+
+ Real places (OSM/Nominatim lookups): gym = VeniceBeach Carre, Poststrasse 1-3 (49.40802, 8.69184);
+   La Bruschetta da Pasquale, Ploeck 56 (49.40943, 8.70378); Russian class = Zentrales Sprachlabor
+   (Zentrum fuer Sprachen), Ploeck, Uni Heidelberg (49.40951, 8.70164). The language-centre Russian
+   courses run Mon+Wed (A1 16:15, A2.1 18:00). The exact room/building number on the Ploeck was not
+   confirmable online: if Manu's room is elsewhere, edit "q_russian_class" in Game Master mode.
+   Quest fields: feat:true = featured (gold ring + star), days:[1,3] = class days (0=Sun), pulses
+   on those weekdays by device date; after:"<id>" = "UP NEXT" hint once that quest is done.
+   Save migration: new seed quests are merged in by id (mq_seeded_v3 remembers which were added,
+   so quests deleted in GM mode do not come back); an old placeholder gym is patched in place.
+   37 quests (33 one-time incl. Christmas Heist + 4 repeatable): 8 Handschuhsheim (incl. Heist), 14 Centre,
+   8 Rest of HD (incl. Soccarena squash + Thermalbad), 3 Walldorf, 4 Mannheim (was 29). Unlock thresholds unchanged (5 / 9 / 13 completed).
+   REPEATABLE QUESTS (4): q_gym + q_russian_class (max 1x per calendar day, local device date), q_russian_hw +
+   q_reading (max 1x per 5 days = 5x24h after the last completion). Quest fields: repeat:{mode:'day'} or
+   repeat:{mode:'days',n:5}; drop:{p:.4,vals:[75,100,150]} = random cash BONUS DROP (gym/class: cash is ONLY the
+   drop, RP + stats always guaranteed, no medal multiplier). History lives in state.repeats[id] =
+   [{ts,cash,rp,medal,drop,stats,...}]; state.done[id] keeps the FIRST completion. REGION UNLOCK THRESHOLDS count
+   completed quests by id, so a repeatable counts once (its first completion); repeats never add to the count.
+   Cash / RP / stats / stat-up toasts / log use every completion.
+   Migration v5 (flag mq_seeded_v5): adds the 8 new quests by id (GM-deleted ones do not return), patches the
+   four repeatable quests' stored copies once (repeat flag, new payouts, stats; q_reading objective), and an
+   existing state.done entry for them becomes completion #1 (cooldown computed from its stored ts, earned cash/RP
+   kept). Export/import JSON carries state.repeats inside "progress".
+   The perk list is placeholder: edit it to what you really want to give.
+
+ HOSTING: just open the file on a phone/computer (needs internet for the map tiles),
+   or drag the folder onto https://app.netlify.com/drop (no sign-up needed for a
+   temporary site) or push as index.html to a GitHub Pages repo.
+
+ Map data (c) OpenStreetMap contributors. Not affiliated with Rockstar Games; this is a
+ personal gift with a GTA-5-inspired look.
+=====================================================================================
+-->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bowlby+One&family=Inter:wght@400;500;600;700&family=Oswald:wght@500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
+<style>
+:root{
+  --panel:rgba(0,0,0,.85); --panel2:rgba(18,18,18,.92); --line:rgba(255,255,255,.22); --line2:rgba(255,255,255,.1);
+  --white:#fff; --dim:#a9a9a9; --green:#74c35d; --gold:#f0b90b; --yellow:#f5d300; --blue:#3f9be0; --red:#d9473d; --purple:#b04ad8;
+  --hd:'Oswald','Arial Narrow',sans-serif; --pd:'Bowlby One','Arial Black',sans-serif; --bd:'Inter',system-ui,sans-serif;
+  --tabh:58px; --sat:env(safe-area-inset-top,0px); --sab:env(safe-area-inset-bottom,0px);
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:#000;color:#fff;font-family:var(--bd);font-size:14px;overflow:hidden;overscroll-behavior:none;-webkit-text-size-adjust:100%}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;touch-action:manipulation}
+h1,h2,h3,h4,p{margin:0}
+svg{display:block}
+.press:active{transform:scale(.97);filter:brightness(1.15)}
+#app{position:fixed;inset:0;display:flex;flex-direction:column}
+.view{display:none;flex:1;position:relative;min-height:0}
+.view.on{display:block}
+.scroll{position:absolute;inset:0;overflow-y:auto;overflow-x:hidden;padding:calc(var(--sat) + 14px) 12px calc(var(--tabh) + var(--sab) + 18px);background:#0b0b0c;-webkit-overflow-scrolling:touch}
+#map{position:absolute;inset:0;background:#d6d3cc;z-index:0;outline:0}
+/* ---- GTA 5 pause-map look: filter on the OSM tile pane ---- */
+.leaflet-tile-pane{filter:grayscale(.55) saturate(1.1) contrast(.92) brightness(.98) hue-rotate(10deg)}
+.leaflet-container{font-family:var(--bd)}
+.leaflet-control-attribution{background:rgba(255,255,255,.7)!important;font-size:9px!important;color:#333!important;margin-bottom:calc(var(--tabh) + var(--sab))!important}
+.leaflet-control-attribution a{color:#222!important}
+body.sheetopen .leaflet-control-attribution{display:none}
+/* ---- HUD ---- */
+.p{background:var(--panel);border:1px solid var(--line)}
+#hud{position:absolute;z-index:900;top:calc(var(--sat) + 8px);left:8px;right:8px;display:flex;gap:6px;height:52px}
+#logo{width:44px;flex:none;background:var(--panel);border:1px solid var(--line);font:700 26px var(--hd);display:grid;place-items:center;user-select:none;-webkit-user-select:none;touch-action:none;position:relative}
+#logo.pressing{border-color:var(--gold);color:var(--gold)}
+#rankbox{flex:1;min-width:0;background:var(--panel);border:1px solid var(--line);display:flex;align-items:center;gap:8px;padding:0 8px}
+.shield{flex:none;width:32px;height:36px;background:#fff;color:#000;font:700 20px/30px var(--hd);text-align:center;clip-path:polygon(0 0,100% 0,100% 72%,50% 100%,0 72%)}
+.rk{flex:1;min-width:0}
+.rk .t{display:flex;justify-content:space-between;gap:6px;font:600 12px var(--hd);letter-spacing:.06em;text-transform:uppercase;white-space:nowrap}
+.rk .t span{overflow:hidden;text-overflow:ellipsis}
+.rk .t small{color:var(--dim);font:500 10px var(--bd);letter-spacing:0}
+.rpbar{height:8px;background:rgba(255,255,255,.18);margin-top:4px;position:relative;overflow:hidden}
+.rpbar i{position:absolute;left:0;top:0;bottom:0;background:linear-gradient(#5db4ff,#2a7fcb);transition:width .5s}
+#cash{flex:none;background:var(--panel);border:1px solid var(--line);padding:0 10px;display:flex;align-items:center}
+.money{font-family:var(--pd);color:var(--green);-webkit-text-stroke:1px #0b2a09;text-shadow:2px 2px 0 #000,0 0 6px rgba(0,0,0,.6);letter-spacing:.01em}
+#cash .money{font-size:20px}
+#chips{position:absolute;z-index:900;top:calc(var(--sat) + 66px);left:8px;right:8px;display:flex;gap:2px;overflow-x:auto;scrollbar-width:none}
+#chips::-webkit-scrollbar{display:none}
+.chip{flex:none;min-height:44px;padding:0 13px;background:rgba(0,0,0,.78);border-bottom:3px solid transparent;font:600 13px var(--hd);letter-spacing:.07em;text-transform:uppercase;display:flex;align-items:center;gap:6px;white-space:nowrap}
+.chip.on{background:#fff;color:#000;border-bottom-color:var(--blue)}
+.chip.lock{color:#9a9a9a}
+.chip svg{width:13px;height:13px;stroke:currentColor;fill:none;stroke-width:2.2}
+#mapbtns{position:absolute;z-index:900;right:8px;bottom:calc(var(--tabh) + var(--sab) + 12px);display:flex;flex-direction:column;gap:6px;transition:bottom .2s}
+body.sheetopen #mapbtns{display:none}
+.fab{width:46px;height:46px;background:var(--panel);border:1px solid var(--line);display:grid;place-items:center}
+.fab svg{width:22px;height:22px;stroke:#fff;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+/* ---- tab bar ---- */
+#tabs{position:relative;z-index:1000;flex:none;height:calc(var(--tabh) + var(--sab));padding-bottom:var(--sab);background:#000;border-top:1px solid var(--line);display:flex}
+#tabs button{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font:600 11px var(--hd);letter-spacing:.08em;text-transform:uppercase;color:#8d8d8d;position:relative;border-top:3px solid transparent}
+#tabs button svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+#tabs button.on{color:#000;background:#fff;border-top-color:var(--blue)}
+.dot{position:absolute;top:5px;right:calc(50% - 22px);min-width:17px;height:17px;padding:0 4px;background:var(--yellow);color:#000;font:700 11px/17px var(--hd);text-align:center}
+.dot[hidden]{display:none}
+/* ---- blips ---- */
+.bw{position:relative;width:64px;height:54px}
+.blip{position:absolute;left:17px;top:2px;width:30px;height:30px;border-radius:50%;border:2.5px solid #fff;display:grid;place-items:center;box-shadow:0 0 0 1px rgba(0,0,0,.55),0 2px 4px rgba(0,0,0,.4);background:var(--c,#4aa3df)}
+.blip svg{width:17px;height:17px;stroke:#fff;fill:none;stroke-width:2.3;stroke-linecap:round;stroke-linejoin:round}
+.blip svg.fl{fill:#fff;stroke:none}
+.blip.done{--c:#8a8a8a;opacity:.82}
+.blip.locked{--c:#77777a;opacity:.6}
+.blip.feat{box-shadow:0 0 0 2px var(--gold),0 0 10px 3px rgba(242,183,5,.75),0 2px 4px rgba(0,0,0,.4)}
+.mc.feat{border-color:var(--gold)!important;box-shadow:0 0 0 1px var(--gold) inset}
+.blip.sel{transform:scale(1.18);z-index:2}
+.ring{position:absolute;left:17px;top:2px;width:30px;height:30px;border-radius:50%;border:2.5px solid #fff;animation:ring 1.5s ease-out infinite;pointer-events:none}
+.ring.r2{animation-delay:.75s}
+@keyframes ring{0%{transform:scale(1);opacity:.95}100%{transform:scale(2.5);opacity:0}}
+.nb{position:absolute;left:41px;top:-3px;width:15px;height:15px;background:var(--yellow);color:#000;font:700 12px/15px var(--hd);text-align:center;border:1px solid #000;z-index:3}
+.dp{position:absolute;left:50%;top:35px;transform:translateX(-50%);background:rgba(0,0,0,.88);color:#fff;font:600 11px/15px var(--bd);padding:1px 6px;border:1px solid rgba(255,255,255,.3);white-space:nowrap}
+.cluster{width:40px;height:40px;border-radius:50%;background:#111;border:2.5px solid #fff;display:grid;place-items:center;font:700 16px var(--hd);box-shadow:0 0 0 1px rgba(0,0,0,.5)}
+.cluster.grey{background:#777}
+.me svg{width:26px;height:26px;filter:drop-shadow(0 1px 2px rgba(0,0,0,.6))}
+.gmtap{width:30px;height:30px;border:3px dashed #e8412f;border-radius:50%;animation:ring 1.4s infinite}
+/* ---- fog (undiscovered map) ---- */
+.fogfill{fill:url(#fogHatch)!important;fill-opacity:1!important;transition:opacity 1.6s}
+.fogline{stroke:#4d4d4d;stroke-width:2;stroke-opacity:.8;transition:opacity 1.6s}
+.fogLabel{position:absolute;left:0;top:0;transform:translate(-50%,-50%);width:200px;text-align:center;background:rgba(0,0,0,.82);border:1px solid rgba(255,255,255,.3);padding:9px 10px 10px;transition:opacity 1.2s,transform 1.2s}
+.fogLabel .lk{width:30px;height:30px;margin:-24px auto 5px;background:#fff;color:#000;border-radius:50%;display:grid;place-items:center;border:2px solid #000}
+.fogLabel .lk svg{width:15px;height:15px;stroke:#000;fill:none;stroke-width:2.4}
+.fogLabel b{display:block;font:700 15px var(--hd);letter-spacing:.08em}
+.fogLabel span{display:block;margin-top:3px;font:500 11px/1.3 var(--bd);color:#cfcfcf}
+.dissolve{opacity:0!important}
+.fogLabel.dissolve{transform:translate(-50%,-70%) scale(.9)}
+/* ---- mission card ---- */
+#sheet{position:absolute;z-index:950;left:8px;right:8px;bottom:calc(var(--tabh) + var(--sab) + 8px);max-height:62%;overflow-y:auto;background:var(--panel);border:1px solid var(--line);transform:translateY(130%);transition:transform .3s;visibility:hidden}
+#sheet.on{transform:none;visibility:visible}
+#sheetX{position:absolute;right:0;top:0;width:44px;height:44px;z-index:3;display:grid;place-items:center;font:700 16px var(--hd)}
+.mc{position:relative}
+.mc+.mc{margin-top:10px}
+.mc.pl{background:rgba(0,0,0,.85);border:1px solid var(--line)}
+.mchd{min-height:30px;flex-wrap:wrap;row-gap:3px;padding-top:4px;padding-bottom:4px;background:#000;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:6px;padding:0 50px 0 10px;font:600 11px var(--hd);letter-spacing:.14em;color:#bdbdbd;text-transform:uppercase}
+.mchd .sp{flex:1}
+.tg{display:inline-block;height:17px;padding:0 6px;font:700 11px/17px var(--hd);letter-spacing:.08em;background:var(--yellow);color:#000;text-transform:uppercase;white-space:nowrap}
+.tg.g{background:var(--gold)}.tg.d{background:#555;color:#fff}.tg.o{background:transparent;border:1px solid var(--line);color:#fff;line-height:15px}
+.pill{background:rgba(0,0,0,.88);border:1px solid rgba(255,255,255,.3);font:600 11px/15px var(--bd);padding:0 6px;color:#fff}
+.mcb{padding:11px 12px 12px}
+.mcttl{display:flex;align-items:center;gap:10px}
+.mcttl .bl{position:relative;width:34px;height:34px;flex:none}
+.mcttl .bl .blip{left:0;top:0;width:34px;height:34px}
+.mcttl h3{font:700 22px/1.05 var(--hd);letter-spacing:.03em;text-transform:uppercase}
+.giver{display:flex;align-items:center;gap:7px;margin-top:9px;font:500 12px var(--bd);color:#cfcfcf}
+.vb{width:20px;height:20px;background:#fff;color:#000;font:700 14px/20px var(--hd);text-align:center;flex:none}
+.giver b{color:#fff;font:600 13px var(--hd);letter-spacing:.06em}
+.obj{margin-top:9px;font-size:13.5px;line-height:1.45;color:#eee}
+.place{margin-top:8px;font-size:12px;color:#a9a9a9;display:flex;gap:6px;align-items:flex-start}
+.place svg{width:14px;height:14px;flex:none;stroke:#a9a9a9;fill:none;stroke-width:2;margin-top:1px}
+.rw{margin-top:11px;border:1px solid var(--line);background:rgba(255,255,255,.04)}
+.rw .h{font:600 10px var(--hd);letter-spacing:.16em;color:#9b9b9b;padding:5px 9px 0}
+.rw .r{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;padding:4px 9px 8px}
+.rw .cs{font:400 17px var(--pd);color:var(--green);text-shadow:1px 1px 0 #000}
+.rw .rpv{font:700 15px var(--hd);color:var(--blue);letter-spacing:.04em}
+.sb{display:flex;align-items:center;gap:5px;font:600 11px var(--hd);letter-spacing:.07em;color:#ddd}
+.sb u{display:inline-block;width:5px;height:11px;background:#fff;margin-right:1px;text-decoration:none}
+.treat{margin-top:8px;font-size:12.5px;color:var(--gold);display:flex;gap:7px;align-items:flex-start}
+.treat svg,.heart svg{width:15px;height:15px;flex:none;stroke:currentColor;fill:none;stroke-width:2;margin-top:1px}
+.heart{margin-top:6px;font-size:12.5px;color:#ff8fa8;display:flex;gap:7px;align-items:flex-start}
+.btns{display:flex;gap:6px;margin-top:12px;flex-wrap:wrap}
+.btn{flex:1;min-width:92px;min-height:46px;padding:0 10px;font:600 14px var(--hd);letter-spacing:.07em;white-space:nowrap;text-transform:uppercase;display:inline-flex;align-items:center;justify-content:center;text-align:center;background:#fff;color:#000;border:1px solid #fff;text-decoration:none}
+.btn.sec{background:transparent;color:#fff;border-color:rgba(255,255,255,.55)}
+.btn.go{background:var(--green);border-color:var(--green);color:#000}
+.btn.gold{background:var(--gold);border-color:var(--gold);color:#000}
+.btn.warn{background:transparent;color:#ff7468;border-color:#ff7468}
+.btn.sm{font-size:12px;min-width:70px;padding:0 9px}
+.btn[disabled],.btn.off{opacity:.45}
+.tip{margin-top:9px;font-size:11.5px;color:#8c8c8c}
+.medalrow{display:flex;align-items:center;gap:8px;margin-top:9px;font:600 12px var(--hd);letter-spacing:.08em;color:#ddd;text-transform:uppercase}
+.gmonly{display:none!important}
+body.gm .gmonly{display:flex!important}
+body.gm .gmonly.blk{display:block!important}
+/* ---- pages ---- */
+h1.page{font:700 30px/1 var(--hd);letter-spacing:.05em;text-transform:uppercase}
+.sub{font-size:12.5px;color:#9a9a9a;margin:5px 0 14px}
+.seg{display:flex;margin-bottom:12px;border:1px solid var(--line)}
+.seg button{flex:1;min-height:44px;font:600 14px var(--hd);letter-spacing:.1em;color:#bbb}
+.seg button.on{background:#fff;color:#000}
+.rhead{display:flex;justify-content:space-between;align-items:baseline;margin:18px 0 8px;padding-bottom:5px;border-bottom:2px solid #fff;font:700 16px var(--hd);letter-spacing:.1em}
+.rhead small{font:500 11px var(--bd);color:#999;letter-spacing:0}
+.stack>*+*{margin-top:10px}
+.lockbox{border:1px solid var(--line);background:repeating-linear-gradient(135deg,rgba(255,255,255,.07) 0 6px,transparent 6px 12px);padding:14px;text-align:center}
+.lockbox svg{width:22px;height:22px;stroke:#fff;fill:none;stroke-width:2;margin:0 auto 6px}
+.lockbox b{display:block;font:700 15px var(--hd);letter-spacing:.1em}
+.lockbox span{display:block;margin:4px 0 9px;font-size:12px;color:#bbb}
+.empty{padding:26px 14px;text-align:center;color:#8c8c8c;font-size:13px;border:1px dashed var(--line)}
+.panel{background:var(--panel2);border:1px solid var(--line);margin-bottom:12px}
+.srow{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:11px 12px;min-height:56px}
+.srow+.srow{border-top:1px solid var(--line2)}
+.srow small{display:block;font-size:11.5px;color:#999;margin-top:2px}
+.switch{width:54px;height:44px;border:1px solid rgba(255,255,255,.55);position:relative;flex:none}
+.switch::after{content:'';position:absolute;top:9px;left:3px;width:22px;height:24px;background:#777;transition:.2s}
+.switch.on{border-color:var(--green)}.switch.on::after{left:27px;background:var(--green)}
+.pinrow{display:flex;gap:6px;padding:0 12px 12px}
+input,textarea,select{width:100%;min-height:44px;background:#000;color:#fff;border:1px solid rgba(255,255,255,.35);border-radius:0;padding:9px 10px;font:14px var(--bd);outline:0}
+textarea{min-height:76px;resize:vertical}
+input:focus,textarea:focus,select:focus{border-color:#fff}
+label.f{display:block;margin:11px 0 4px;font:600 11px var(--hd);letter-spacing:.14em;color:#aaa;text-transform:uppercase}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.grid5{display:grid;grid-template-columns:repeat(5,1fr);gap:5px}
+.grid5 input{padding:9px 4px;text-align:center}
+.grid5 small{display:block;text-align:center;font:600 9px var(--hd);letter-spacing:.05em;color:#aaa;margin-bottom:2px}
+.row{display:flex;gap:8px;margin-top:16px}
+/* ---- player / stats ---- */
+.pcard{display:flex;gap:12px;align-items:center;padding:14px;background:var(--panel2);border:1px solid var(--line)}
+.pcard .shield{width:48px;height:54px;font-size:30px;line-height:46px}
+.pcard h2{font:700 22px var(--hd);letter-spacing:.05em;text-transform:uppercase}
+.pcard small{font-size:11.5px;color:#aaa}
+.balance{display:flex;justify-content:space-between;align-items:center;padding:12px 14px;background:var(--panel2);border:1px solid var(--line);margin-top:10px}
+.balance small{font:600 11px var(--hd);letter-spacing:.14em;color:#aaa}
+.balance .money{font-size:30px}
+.stt{padding:10px 14px 6px;background:var(--panel2);border:1px solid var(--line);margin-top:10px}
+.stt .h{font:700 13px var(--hd);letter-spacing:.14em;color:#bbb;padding-bottom:6px;border-bottom:1px solid var(--line2);margin-bottom:6px;display:flex;justify-content:space-between}
+.str{display:flex;align-items:center;gap:10px;padding:5px 0}
+.str span{width:86px;flex:none;font:600 13px var(--hd);letter-spacing:.1em}
+.segs{display:flex;gap:2px;flex:1}
+.segs i{flex:1;height:12px;background:rgba(255,255,255,.17)}
+.segs i.on{background:#e9edf2}
+.segs i.gain{background:var(--blue);animation:flash .5s}
+.str b{width:22px;text-align:right;font:600 12px var(--hd);color:#bbb}
+@keyframes flash{0%{background:#fff;transform:scaleY(1.7)}100%{transform:none}}
+.tri{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:10px}
+.tri div{padding:10px 6px;text-align:center;background:var(--panel2);border:1px solid var(--line)}
+.tri b{display:block;font:700 22px var(--hd)}
+.tri span{font:500 10px var(--hd);letter-spacing:.1em;color:#aaa;text-transform:uppercase}
+/* ---- perks ---- */
+.perk{display:flex;gap:11px;align-items:center;padding:11px;background:var(--panel2);border:1px solid var(--line)}
+.perk+.perk{margin-top:8px}
+.perk .ic{width:46px;height:46px;flex:none;background:#fff;display:grid;place-items:center}
+.perk .ic svg{width:26px;height:26px;stroke:#000;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.perk .tx{flex:1;min-width:0}
+.perk h4{font:700 16px/1.1 var(--hd);letter-spacing:.04em;text-transform:uppercase}
+.perk p{font-size:12px;color:#aaa;margin-top:3px;line-height:1.35}
+.perk .pr{flex:none;display:flex;flex-direction:column;align-items:flex-end;gap:5px}
+.perk .pr .money{font-size:16px}
+.perk.cant .ic{background:#666}
+.perk.cant h4{color:#c8c8c8}
+.ticket{position:relative;display:flex;background:#f1ead6;color:#111;margin-top:10px;border-left:6px solid var(--gold)}
+.ticket::before,.ticket::after{content:'';position:absolute;left:62%;width:16px;height:16px;border-radius:50%;background:#0b0b0c}
+.ticket::before{top:-8px}.ticket::after{bottom:-8px}
+.ticket .l{flex:1.6;padding:11px 12px;border-right:2px dashed rgba(0,0,0,.35);min-width:0}
+.ticket .l small{font:600 10px var(--hd);letter-spacing:.14em;color:#6b6350}
+.ticket .l h4{font:700 17px/1.1 var(--hd);letter-spacing:.03em;text-transform:uppercase;margin-top:2px}
+.ticket .l em{display:block;font:500 11px var(--bd);font-style:normal;color:#5e5744;margin-top:4px}
+.ticket .r{flex:1;padding:8px;display:flex;flex-direction:column;gap:6px;justify-content:center}
+.ticket .r .btn{min-height:44px;font-size:12px;min-width:0;padding:0 6px}
+.ticket.used{filter:grayscale(1);opacity:.55}
+.ticket .stamp{position:absolute;left:8%;top:30%;font:400 22px var(--pd);color:#b3261e;border:3px solid #b3261e;padding:0 8px;transform:rotate(-10deg);opacity:.85}
+.vbig{background:#f1ead6;color:#111;padding:20px 16px;text-align:center;border-top:8px solid var(--gold)}
+.vbig .ic{width:64px;height:64px;margin:0 auto 8px;background:#111;display:grid;place-items:center}
+.vbig .ic svg{width:36px;height:36px;stroke:#fff;fill:none;stroke-width:2}
+.vbig small{font:600 11px var(--hd);letter-spacing:.2em;color:#6b6350}
+.vbig h2{font:700 28px/1.05 var(--hd);text-transform:uppercase;margin:4px 0 8px}
+.vbig p{font-size:13px;color:#444}
+.vbig .code{margin-top:12px;font:700 22px var(--hd);letter-spacing:.3em;border:2px dashed #111;padding:6px}
+/* ---- log ---- */
+.entry{padding:11px 12px;background:var(--panel2);border:1px solid var(--line);display:flex;gap:10px}
+.entry .tx{flex:1;min-width:0}
+.entry h4{font:700 16px var(--hd);letter-spacing:.04em;text-transform:uppercase}
+.entry .d{font-size:11.5px;color:#999;margin-top:2px}
+.entry p{margin-top:5px;font-size:12.5px;color:#ddd;font-style:italic}
+.entry .am{text-align:right;flex:none}
+.entry .am .money{font-size:15px;display:block}
+.entry .am small{font:600 12px var(--hd);color:var(--blue);letter-spacing:.05em}
+/* ---- modal / overlays ---- */
+.overlay{position:fixed;inset:0;z-index:2000;display:none}
+.overlay.on{display:block}
+.modalbg{position:absolute;inset:0;background:rgba(0,0,0,.7)}
+.modal{position:absolute;left:10px;right:10px;top:50%;transform:translateY(-50%);max-height:calc(100% - 30px - var(--sat));overflow-y:auto;background:#0e0e0f;border:1px solid var(--line);padding:16px 14px 14px;border-top:4px solid #fff}
+#gmPanel .modal{border-top-color:var(--gold)}
+body.gm .modal{max-height:calc(100% - 110px);margin-top:22px}
+.modal h2{font:700 24px var(--hd);letter-spacing:.06em;text-transform:uppercase}
+.modal .sub{margin-bottom:6px}
+h3.sec{margin:20px 0 8px;padding-bottom:4px;border-bottom:1px solid var(--line);font:700 14px var(--hd);letter-spacing:.14em;color:#ccc}
+.qrow{display:flex;align-items:center;gap:6px;padding:6px 0;border-bottom:1px solid var(--line2)}
+.qrow>span{flex:1;min-width:0;font-size:13px}
+.qrow small{display:block;color:#999;font-size:11px}
+.qrow .btn{flex:none;min-width:46px;padding:0}
+.chk{display:flex;gap:10px;align-items:center;min-height:48px;padding:6px 10px;margin-top:8px;border:1px solid var(--line);font-size:13.5px}
+.chk input{width:24px;height:24px;min-height:0;accent-color:var(--gold);flex:none}
+.chk small{display:block;color:#999;font-size:11px}
+#toast{position:fixed;z-index:3000;left:50%;bottom:calc(var(--tabh) + var(--sab) + 70px);transform:translate(-50%,20px);max-width:88%;background:#000;border:1px solid #fff;padding:10px 14px;font-size:13px;opacity:0;pointer-events:none;transition:.25s;text-align:center}
+#toast.on{opacity:1;transform:translate(-50%,0)}
+.tg.r{background:#fff;color:#000}
+.repbox{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;margin-top:9px;padding:6px 9px;border:1px solid var(--line);background:rgba(255,255,255,.06);font:600 12px var(--hd);letter-spacing:.08em;text-transform:uppercase}
+.repbox b{color:#fff}.repbox span{color:#bbb}.repbox em{font-style:normal;margin-left:auto}.repbox em.cd{color:var(--yellow)}.repbox em.ok{color:var(--green)}
+.rw .dr{flex-basis:100%;font:600 12px var(--hd);letter-spacing:.07em;color:var(--green);text-transform:uppercase}
+.btn.cdbtn{flex:1.7;white-space:normal;line-height:1.1;font-size:13px}
+.btn:disabled,.btn.cdbtn{background:#333;border-color:#555;color:#aaa;cursor:not-allowed;opacity:1}
+.bdrop{margin-top:10px;text-align:center;font:400 22px var(--pd);letter-spacing:.06em;color:var(--gold);text-shadow:1px 1px 0 #000;animation:flash .6s 3}
+.bdrop.plain{font:700 15px var(--hd);color:var(--blue);animation:none;letter-spacing:.12em}
+.nodrop{font:600 12px var(--hd);letter-spacing:.1em;color:#888}
+#statToasts{position:fixed;z-index:3100;left:10px;bottom:calc(var(--tabh) + var(--sab) + 86px);display:flex;flex-direction:column;gap:6px;pointer-events:none;width:210px}
+.sttoast{background:rgba(0,0,0,.88);border:1px solid rgba(255,255,255,.55);border-left:4px solid var(--blue);padding:6px 9px 7px;opacity:0;transform:translateX(-24px);transition:.3s}
+.sttoast.on{opacity:1;transform:none}
+.sttoast b{display:block;font:700 13px var(--hd);letter-spacing:.1em;color:#fff;margin-bottom:4px}
+.sttoast .segs i{height:7px}
+#gmBanner{display:none;position:fixed;z-index:2500;top:0;left:0;right:0;background:var(--gold);color:#000;font:700 12px var(--hd);letter-spacing:.1em;padding:var(--sat) 4px 0 10px;justify-content:space-between;align-items:center;min-height:44px}
+body.gm #gmBanner{display:flex}
+#gmBanner button{min-height:44px;min-width:50px;padding:0 10px;margin-left:4px;border:1px solid #000;font:700 11px var(--hd);letter-spacing:.1em}
+body.gm #hud{top:calc(var(--sat) + 52px)}body.gm #chips{top:calc(var(--sat) + 110px)}
+/* ---- MISSION PASSED ---- */
+#passed{background:radial-gradient(ellipse at 50% 20%,rgba(70,55,10,.78),rgba(0,0,0,.93));z-index:2200;overflow-y:auto}
+.mpw{min-height:100%;display:flex;flex-direction:column;justify-content:center;padding:calc(var(--sat) + 10px) 0 18px;position:relative}
+.mpt{text-align:center;font:400 44px/1 var(--pd);color:#f3c61b;-webkit-text-stroke:2px #5a3d00;paint-order:stroke fill;text-shadow:0 3px 0 #8a5d00,0 6px 12px rgba(0,0,0,.8);letter-spacing:.01em;padding:0 8px;animation:mpin .6s cubic-bezier(.2,1.4,.4,1)}
+@keyframes mpin{0%{transform:scale(2.2);opacity:0}100%{transform:none;opacity:1}}
+.mpband{margin-top:12px;background:rgba(0,0,0,.86);border-top:1px solid rgba(255,255,255,.25);border-bottom:1px solid rgba(255,255,255,.25);padding:14px 16px 16px;animation:band .5s .2s both}
+@keyframes band{0%{opacity:0;transform:scaleY(.2)}100%{opacity:1;transform:none}}
+.mpn{text-align:center;font:700 19px var(--hd);letter-spacing:.1em;text-transform:uppercase}
+.mpm{display:flex;align-items:center;justify-content:center;gap:12px;margin:10px 0 2px}
+.mpm b{display:block;font:700 17px var(--hd);letter-spacing:.1em;text-transform:uppercase}
+.mpm small{display:block;font-size:11.5px;color:#bbb}
+.mpr{display:flex;justify-content:space-between;align-items:flex-end;margin-top:10px;padding:8px 0;border-top:1px solid var(--line2);border-bottom:1px solid var(--line2)}
+.mpr .money{font-size:38px;line-height:1}
+.mpr .rp{font:700 26px var(--hd);color:var(--blue);letter-spacing:.04em}
+.mprk{margin-top:10px;font:600 12px var(--hd);letter-spacing:.1em;display:flex;justify-content:space-between;color:#ddd}
+.mpst{margin-top:10px}
+.mpst .str{padding:3px 0}
+.mpst .str span{width:84px}
+.mpst .str b{width:30px;color:var(--blue)}
+.rankup{margin-top:12px;background:#fff;color:#000;text-align:center;padding:8px;font:700 18px var(--hd);letter-spacing:.1em;text-transform:uppercase;animation:mpin .5s both}
+.rankup small{display:block;font:600 11px var(--hd);letter-spacing:.2em;color:#555}
+.pnote{margin-top:12px;font-size:13px;line-height:1.45;color:#eee;border-left:3px solid #fff;padding:2px 0 2px 10px}
+.pnote b{display:block;font:600 10px var(--hd);letter-spacing:.2em;color:#aaa;margin-bottom:2px}
+.unl{margin-top:10px;font:600 13px var(--hd);letter-spacing:.08em;color:var(--yellow);text-transform:uppercase}
+.mpw .btn{margin:14px 16px 0;flex:none}
+.sparkles{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.sparkles i{position:absolute;width:8px;height:8px;background:#ffd84a;clip-path:polygon(50% 0,62% 38%,100% 50%,62% 62%,50% 100%,38% 62%,0 50%,38% 38%);animation:tw 2.2s ease-in-out infinite;opacity:0}
+@keyframes tw{0%,100%{opacity:0;transform:scale(.3)}50%{opacity:1;transform:scale(1.2) rotate(40deg)}}
+/* ---- christmas heist ---- */
+.blip.xm{border-color:#fff3c4;background:radial-gradient(circle at 35% 30%,#ffe27a,#e0a000 70%);box-shadow:0 0 0 2px #f6cf3a,0 0 14px 5px rgba(255,208,70,.85),0 2px 4px rgba(0,0,0,.4);animation:xmg 1.8s ease-in-out infinite}
+.blip.xm svg.fl{width:21px;height:21px}
+.blip.timed{--c:#9a8a55;opacity:.8}
+.blip.timed svg.fl{fill:#e9dca8}
+@keyframes xmg{50%{box-shadow:0 0 0 2px #f6cf3a,0 0 22px 9px rgba(255,208,70,.95),0 2px 4px rgba(0,0,0,.4)}}
+.mc.xm{border-color:#f6cf3a;box-shadow:0 0 0 1px #f6cf3a,0 0 18px rgba(246,207,58,.45)}
+#opban{z-index:2400;display:none}
+#opban.on{display:flex;align-items:center}
+#opban .ob{width:100%;background:linear-gradient(#2a1c00,#000);border-top:2px solid #f6cf3a;border-bottom:2px solid #f6cf3a;box-shadow:0 0 30px rgba(246,207,58,.55);padding:18px 14px;text-align:center;animation:band .5s both}
+#opban small{font:600 13px var(--hd);letter-spacing:.32em;color:#f6cf3a}
+#opban b{display:block;font:400 30px/1.1 var(--pd);color:#ffe27a;-webkit-text-stroke:1px #000;text-shadow:2px 2px 0 #000,0 0 14px rgba(246,207,58,.6);margin:5px 0}
+#opban em{font:normal 500 12px var(--bd);color:#ddd}
+/* ---- reveal banner ---- */
+#reveal{z-index:2300;pointer-events:none;display:none}
+#reveal.on{display:flex;align-items:center}
+#reveal .rb{width:100%;background:rgba(0,0,0,.86);border-top:1px solid #fff;border-bottom:1px solid #fff;padding:16px 14px;text-align:center;animation:band .5s both}
+#reveal.out .rb{opacity:0;transition:opacity .6s}
+#reveal small{font:600 12px var(--hd);letter-spacing:.3em;color:var(--yellow)}
+#reveal b{display:block;font:400 32px/1.1 var(--pd);color:#fff;-webkit-text-stroke:1px #000;text-shadow:2px 2px 0 #000;margin:4px 0}
+#reveal em{font:normal 500 12px var(--bd);color:#bbb}
+/* ---- title screen ---- */
+#title{position:fixed;inset:0;z-index:4000;overflow:hidden;background:linear-gradient(180deg,#1b2a5a 0%,#5a3f86 28%,#d8607a 52%,#f5a24b 72%,#fde08a 88%);transition:opacity .6s,visibility .6s}
+#title.gone{opacity:0;visibility:hidden;pointer-events:none}
+#title .sun{position:absolute;left:50%;bottom:21%;width:230px;height:230px;margin-left:-115px;border-radius:50%;background:radial-gradient(circle,#fff6c9 0,#ffe07a 55%,#ffc24a 100%);box-shadow:0 0 90px 30px rgba(255,200,90,.55)}
+#title .city{position:absolute;left:0;right:0;bottom:0;width:100%;height:30%}
+#title .tc{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;padding:calc(var(--sat) + 7vh) 22px calc(var(--sab) + 24px)}
+.ded{font:600 12px var(--hd);letter-spacing:.34em;color:#fff;text-transform:uppercase;text-shadow:0 1px 4px rgba(0,0,0,.6)}
+.logo1{margin-top:14px;font:700 104px/.9 var(--hd);color:#fff;letter-spacing:.04em;text-shadow:0 4px 0 #000,0 0 24px rgba(0,0,0,.35);-webkit-text-stroke:2px #000;paint-order:stroke fill}
+.logo2{margin-top:6px;font:600 29px var(--hd);letter-spacing:.42em;padding-left:.42em;color:#000;background:#fff;padding:2px 12px 2px 18px}
+.story{margin-top:22px;text-align:center;font-size:13.5px;line-height:1.55;color:#fff;text-shadow:0 1px 6px rgba(0,0,0,.8)}
+.spacer{flex:1}
+.start{min-height:54px;padding:0 44px;background:#fff;color:#000;font:700 20px var(--hd);letter-spacing:.2em;border:2px solid #000;position:relative}
+.gift{margin-top:14px;font:600 12px var(--hd);letter-spacing:.3em;color:#fff;text-transform:uppercase;text-shadow:0 1px 4px #000}
+.ldbar{position:absolute;left:0;right:0;bottom:0;height:4px;background:rgba(0,0,0,.4)}
+.ldbar i{display:block;height:100%;width:0;background:#fff;animation:ld 2.2s .2s forwards}
+@keyframes ld{to{width:100%}}
+@media (prefers-reduced-motion:reduce){*{animation-duration:.01s!important;transition-duration:.01s!important}}
+@media (max-height:700px){.logo1{font-size:78px}.sun{width:170px!important;height:170px!important;margin-left:-85px!important}}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <pattern id="fogHatch" width="12" height="12" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+    <rect width="12" height="12" fill="#a4a7ab" fill-opacity=".82"/><rect width="4" height="12" fill="#7d8084" fill-opacity=".6"/>
+  </pattern>
+</defs></svg>
+<div id="gmBanner" role="status"><span>&#9888; GAME MASTER &middot; TAP MAP = NEW QUEST</span><span class="bt"><button id="gmOpen">PANEL</button><button id="gmExit">EXIT</button></span></div>
+
+<div id="app">
+  <section id="v-map" class="view on" aria-label="Map">
+    <div id="map"></div>
+    <header id="hud">
+      <div id="logo" role="button" aria-label="Manu the Quests logo (hold for Game Master)" tabindex="0">V</div>
+      <div id="rankbox"><div class="shield" id="rkNum">1</div><div class="rk"><div class="t"><span id="rkName">LOCAL</span><small id="rkRp">0/100</small></div><div class="rpbar"><i id="rpBar"></i></div></div></div>
+      <div id="cash"><span class="money" id="cashTxt">$0</span></div>
+    </header>
+    <div id="chips"></div>
+    <div id="mapbtns">
+      <button class="fab press" id="btnLoc" aria-label="Use my location"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/><circle cx="12" cy="12" r="8"/></svg></button>
+      <button class="fab press" id="btnFit" aria-label="Show open areas"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+    </div>
+    <div id="sheet"><button id="sheetX" aria-label="Close">&#10005;</button><div id="sheetBody"></div></div>
+  </section>
+  <section id="v-quests" class="view"><div class="scroll" id="questsBody"></div></section>
+  <section id="v-player" class="view"><div class="scroll" id="playerBody"></div></section>
+  <section id="v-perks" class="view"><div class="scroll" id="perksBody"></div></section>
+  <section id="v-log" class="view"><div class="scroll" id="logBody"></div></section>
+  <section id="v-set" class="view"><div class="scroll" id="setBody"></div></section>
+
+  <nav id="tabs" aria-label="Main">
+    <button data-tab="map" class="on"><svg viewBox="0 0 24 24"><path d="M12 22s7-6.2 7-12a7 7 0 0 0-14 0c0 5.8 7 12 7 12z"/><circle cx="12" cy="10" r="2.5"/></svg>Map</button>
+    <button data-tab="quests"><svg viewBox="0 0 24 24"><path d="M5 3h14v18l-7-4-7 4z"/><path d="M9 8h6M9 12h4"/></svg>Quests<span class="dot" id="qDot" hidden>0</span></button>
+    <button data-tab="player"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.5 3.6-7 8-7s8 2.5 8 7"/></svg>Player</button>
+    <button data-tab="perks"><svg viewBox="0 0 24 24"><rect x="4" y="9" width="16" height="11"/><path d="M12 9v11M4 13h16M12 9C9 9 8 4.5 11 5c1.5.3 1 4 1 4s0-3.7 1-4c3-.5 2 4-1 4"/></svg>Perks</button>
+    <button data-tab="log"><svg viewBox="0 0 24 24"><path d="M4 4h12a4 4 0 0 1 4 4v12H8a4 4 0 0 1-4-4z"/><path d="M8 9h8M8 13h6"/></svg>Log</button>
+    <button data-tab="set"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/></svg>Set</button>
+  </nav>
+</div>
+
+<div class="overlay" id="modal"><div class="modalbg" data-close></div><div class="modal" id="modalBody" role="dialog" aria-modal="true"></div></div>
+<div class="overlay" id="gmPanel"><div class="modalbg" data-close></div><div class="modal" id="gmBody" role="dialog" aria-modal="true"></div></div>
+<div class="overlay" id="passed"><div class="mpw" id="passedBody"></div></div>
+<div class="overlay" id="opban"><div class="ob" id="opbBody"></div></div>
+<div class="overlay" id="reveal"><div class="rb"><small>NEW AREA UNLOCKED</small><b id="revName"></b><em id="revSub"></em></div></div>
+<div id="statToasts" aria-live="polite"></div>
+<div id="toast" role="status"></div>
+
+<section id="title" aria-label="Title screen">
+  <div class="sun"></div>
+  <svg class="city" viewBox="0 0 390 200" preserveAspectRatio="none" aria-hidden="true">
+    <path fill="#3b2447" d="M0 200V128l14-4v-18h16v22l12-3v-34h22v38l14-2v-16h18v22l16-5V92l10-26 10 26v50l14-3v-24h24v28l16-4v-44h20v48l12-3V110h18v32l16-4v-22h20v28l14-3v-38h22v42l12-2V136l10 3v61z"/>
+    <path fill="#150b1c" d="M0 200v-40l24 5v-14h20v18l22 4v-24h26v28l20 2v-18h18v22l30 4v-30h22v34l26 2v-20h20v26l22 2v-16h24v22l24 2v-12h34v28z"/>
+    <path fill="#0a0510" d="M30 200c2-40 4-80 2-120 6 6 8 14 6 22 6-8 18-10 26-6-10 2-16 8-18 16 8-4 16-2 22 4-8 0-14 4-16 10l-4 74zM338 200c-2-34-2-66 2-100-6 4-8 10-8 16-4-8-14-12-22-10 8 4 12 8 12 14-6-4-14-4-20 0 6 2 10 6 12 12l10 68z"/>
+  </svg>
+  <div class="tc">
+    <div class="ded">Dedicated to Manu &middot; from V</div>
+    <div class="logo1">MANU</div>
+    <div class="logo2">THE QUESTS</div>
+    <p class="story">Welcome to Heidelberg, Manu.<br>Val has some missions for you.<br><b>All of them are just for you.</b></p>
+    <div class="spacer"></div>
+    <button class="start press" id="startBtn">PRESS START</button>
+    <div class="gift">A gift from Val &#9829;</div>
+  </div>
+  <div class="ldbar"><i></i></div>
+</section>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+<script>
+'use strict';
+/* =========================== CONFIG =========================== */
+const HOME = {lat:49.4318, lng:8.6835};          // default start: Handschuhsheim (approximate, not a real address)
+const TILE = {url:'https://tile.openstreetmap.org/{z}/{x}/{y}.png',subdomains:'abc',attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'};
+const DEFAULT_PIN = '0729';
+/* Ranks: RP thresholds. 33 one-time quests (heist incl.) = ~3,070 RP and ~$7,410 (silver); the 4 repeatables add a first run of ~300 RP / $400 plus every repeat (gym/class: 50 RP each + 40% x ~$108 avg drop; homework $220/110 RP and reading $180/90 RP every 5 days). Perk shop total $9,700. Christmas Heist adds a fixed $500 + 300 RP (counts toward the cumulative total but not region thresholds in any harmful way). Perk shop total $9,700. */
+const RANKS = [
+  {rp:0,   name:'Local'},
+  {rp:100, name:'Brezel Rookie'},
+  {rp:250, name:'Espresso Apprentice'},
+  {rp:450, name:'Gelato Judge'},
+  {rp:700, name:'Philosopher of the Path'},
+  {rp:1000,name:'Neckar Native'},
+  {rp:1350,name:'Castle Climber'},
+  {rp:1700,name:'Heidelberg Hero'},
+  {rp:1950,name:'Rhine-Neckar Royalty'},
+  {rp:2200,name:'Legend of the Neckar'}
+];
+const STATS = [{k:'sta',n:'STAMINA'},{k:'str',n:'STRENGTH'},{k:'int',n:'INTELLECT'},{k:'soc',n:'SOCIAL'},{k:'chl',n:'CHILL'}];
+const STAT_MAX = 10;
+const MEDAL = {bronze:{n:'Bronze',cash:.5,rp:.6,c:'#c98a4b',c2:'#7a4a1c'},silver:{n:'Silver',cash:1,rp:1,c:'#d3d8de',c2:'#7c858f'},gold:{n:'Gold',cash:1.25,rp:1.25,c:'#f6cf3a',c2:'#a77a00'}};
+// bounds: [[south,west],[north,east]]. holes = regions cut out of this one's fog.
+const REGIONS = [
+  {id:'r1', name:'Handschuhsheim', open:true,  bounds:[[49.4175,8.655],[49.445,8.74]],  label:[49.43,8.69]},
+  {id:'r2', name:'Heidelberg Centre', open:true, bounds:[[49.402,8.68],[49.4175,8.7225]], label:[49.41,8.70]},
+  {id:'r3', name:'Rest of Heidelberg', unlock:{total:5},  bounds:[[49.36,8.60],[49.445,8.80]], holes:['r1','r2'], label:[49.394,8.695]},
+  {id:'r4', name:'Walldorf',  unlock:{total:9},  bounds:[[49.285,8.615],[49.325,8.675]], label:[49.3035,8.6445]},
+  {id:'r5', name:'Mannheim',  unlock:{total:13}, bounds:[[49.43,8.40],[49.56,8.58]],     label:[49.4845,8.47]}
+];
+const DETECT_ORDER = ['r1','r2','r4','r5','r3'];
+const HEARTS = ['Val will be proud of you','Val will be so happy you did this','Val will want every detail','Val is cheering for you','Val will brag about this to everyone','Future-you will say thanks (and so will Val)','Val loves it when you take care of you','Val will smile when she hears about it'];
+const NOTES = ['Look at you, taking care of yourself. I love it. xx V','I’m so proud of you. Now tell me everything!','You deserved that. Never forget it. V','Another one for the legend. Love you!','Small things, big heart. That’s you. V'];
+/* Blip categories: color + glyph */
+const CATS = {val:{n:"Val's quest",c:'#4aa3df',g:'V'},gym:{n:'Gym',c:'#e0662b',g:'dumbbell'},book:{n:'Books',c:'#8a63d2',g:'book'},coffee:{n:'Coffee & food',c:'#a9774a',g:'cup'},gelato:{n:'Gelato',c:'#d65c93',g:'cone'},friends:{n:'Friends & family',c:'#2fae74',g:'people'},side:{n:'Side quest',c:'#8fbf3a',g:'?'},story:{n:'Story quest',c:'#f2b705',g:'star'},xmas:{n:'Christmas Heist',c:'#d99a00',g:'xmas'},squash:{n:'Squash',c:'#d6382f',g:'racket'},spa:{n:'Spa & Thermal',c:'#2a9fa8',g:'drop'},night:{n:'Live night',c:'#9b4fd0',g:'music'}};
+/* Per-quest economy + blip + stat boosts (applied to the seed below). [cash, cat, stats] */
+const QMETA = {
+  q_market:[100,'side',{chl:1,sta:1}], q_heiligenberg:[380,'val',{sta:2,str:1}], q_philosophenweg:[200,'val',{sta:1,chl:1}], q_famiglia:[150,'story',{soc:2,chl:1}],
+  q_gym:[0,'gym',{sta:1,str:1}], q_gelato:[180,'gelato',{chl:2}], q_reading:[180,'book',{int:1,chl:1}], q_library:[150,'book',{int:2}],
+  q_friends:[300,'friends',{soc:3,chl:1}], q_museum:[180,'side',{int:2}], q_cinema:[200,'side',{chl:1,int:1}], q_sunset:[180,'val',{chl:1,sta:1}],
+  q_picnic:[200,'val',{chl:2,soc:1}], q_restaurant:[250,'coffee',{soc:1,chl:1}],
+  q_botanic:[200,'side',{int:1,sta:1}], q_zoo:[250,'side',{sta:1,chl:1}], q_skama:[180,'gelato',{chl:2}], q_koenigstuhl:[380,'story',{sta:2,str:1}],
+  q_astor:[230,'story',{int:2}], q_baehr:[150,'coffee',{chl:1,int:1}], q_capri:[150,'gelato',{chl:2}],
+  q_wasserturm:[200,'val',{sta:1,int:1}], q_luisenpark:[250,'val',{sta:1,chl:1}], q_kunsthalle:[250,'side',{int:2}], q_planken:[180,'coffee',{chl:1,soc:1}],
+  q_heist:[500,'xmas',{int:2,soc:1}], q_bruschetta:[300,'coffee',{soc:1,chl:2}], q_russian_hw:[220,'book',{int:2}], q_russian_class:[0,'book',{int:1}],
+  q_squash:[320,'squash',{sta:2,str:1}], q_cook:[200,'coffee',{chl:1,int:1}], q_detox:[150,'book',{chl:2}], q_oldfriend:[200,'friends',{soc:2}],
+  q_morning:[200,'coffee',{sta:1,chl:1}], q_newcafe:[150,'coffee',{chl:1,soc:1}], q_thermal:[250,'spa',{chl:2,sta:1}], q_livenight:[250,'night',{soc:1,int:1}]
+};
+/* Perks (placeholder vouchers from Val; edit in Game Master mode). icon = key of GL below. */
+const DEFAULT_REWARDS = [
+  {id:'rw2_movie',name:'Movie or Series Pick',price:150,icon:'film',desc:'You choose what we watch. No veto, no sighing.'},
+  {id:'rw2_chef',name:'Chef Val: Any Dish You Want',price:200,icon:'dinner',desc:'Name it and Val cooks it, start to finish.'},
+  {id:'rw2_back',name:'Back & Neck Massage',price:250,icon:'drop',desc:'Twenty minutes of Val’s best hands on those shoulders.'},
+  {id:'rw2_treat',name:'Coffee, Croissant or Gelato on Val',price:250,icon:'cup',desc:'Your pick. Val pays and carries the napkins.'},
+  {id:'rw2_dessert',name:'Homemade Dessert on Request',price:450,icon:'cone',desc:'Tell Val what you crave and she bakes or builds it.'},
+  {id:'rw2_wild',name:'Wildcard Voucher',price:500,icon:'sparkle',desc:'One small favour, no questions asked.'},
+  {id:'rw2_full',name:'Full Relaxing Massage',price:500,icon:'moon',desc:'Forty minutes, candles and zero rush.'},
+  {id:'rw2_bfast',name:'Weekend Breakfast in Bed',price:600,icon:'bed',desc:'Val brings it to the bed on a tray. You just wake up.'},
+  {id:'rw2_cinema',name:'Cinema (with Popcorn) or Exhibition Tickets',price:700,icon:'ticket',desc:'Val books the tickets, you pick the show.'},
+  {id:'rw2_date',name:'Date Night at a New Spot You Pick',price:1100,icon:'heart',desc:'You choose a place neither of us knows. Val dresses up.'},
+  {id:'rw2_trip',name:'Mini Weekend Day-Trip',price:1500,icon:'car',desc:'A day out somewhere new, and you lead the way.'},
+  {id:'rw2_dinner',name:'Dinner at a Nice Restaurant',price:1500,icon:'wine',desc:'A proper table, a proper dinner, Val’s treat.'},
+  {id:'rw2_ultimate',name:'THE ULTIMATE SURPRISE DATE',price:2000,icon:'mail',desc:'100% planned by Val. Just show up!'}
+];
+/* ids/names/prices of the OLD seed perks, used once to migrate saves (only untouched seeds are replaced) */
+const OLD_SEED = {rw_movie:['Movie pick, no veto',150],rw_dinner:['Homemade favourite dinner',200],rw_massage:['Back massage',250],rw_treat:['Gelato or coffee on Val',300],rw_sleep:['Sleep-in Saturday',400],rw_chores:['Chore-free evening',500],rw_breakfast:['Weekend breakfast in bed',750],rw_date:['Date night at a spot you pick',1000],rw_trip:['Mini weekend day-trip',1500],rw_secret:['The secret surprise',2500]};
+/* Quest seed. lat/lng cross-checked with OSM Nominatim. (xp -> rp; cash/cat/stats merged from QMETA at load) */
+const DROP = {p:.4, vals:[75,100,150]};   // random cash bonus drop for gym / class
+const DEFAULT_QUESTS = [
+ // ---- Handschuhsheim ----
+ {id:'q_market', title:'Market Morning', region:'r1', place:'Wochenmarkt Handschuhsheim (Tiefburg)', lat:49.4279, lng:8.68627, xp:40,
+  objective:'Wander the Tiefburg market and buy something delicious just because it looks good. Check the market days first.', reward:'Treat yourself: a Brezel and the best fruit you can find', heart:'Val will be so happy you did this', note:'Fresh stuff, slow morning. Perfect start, Manu.'},
+ {id:'q_heiligenberg', title:'Climb the Holy Mountain', region:'r1', place:'Thingstätte, Heiligenberg', lat:49.42327, lng:8.70626, xp:150,
+  objective:'Hike up the Heiligenberg to the Thingstätte amphitheatre. Sit at the top for ten minutes. No phone, only forest.', reward:'Treat yourself: a cold drink on the way down', heart:'Val will be proud of you', note:'You climbed a whole mountain. A small one. But still!'},
+ {id:'q_philosophenweg', title:'Walk Like a Philosopher', region:'r1', place:'Philosophenweg', lat:49.42082, lng:8.71953, xp:80,
+  objective:'Stroll the Philosophenweg at golden hour and think about one thing you are looking forward to.', reward:'Treat yourself: a gelato on the way home', heart:'Val will want every detail', note:'Best view in town. Send me a photo next time!'},
+ {id:'q_famiglia', title:'Call la Famiglia', region:'r1', place:'Handschuhsheimer Feld (a quiet bench)', lat:49.42585, lng:8.67683, xp:60, unlocks:'r3',
+  objective:'Take a walk through the fields and call your family in Italy. Talk for at least 20 minutes. Story quest: this one opens up the rest of Heidelberg.', reward:'Treat yourself: an espresso, obviously', heart:'Val will be so happy you did this', note:'Say ciao to everyone from me. Famiglia first. V'},
+ {id:'q_heist', title:'THE CHRISTMAS HEIST', region:'r1', place:'Handschuhsheim (home base)', lat:49.4326, lng:8.6851, xp:300, heist:true, fixedGold:true, unlockDate:'2026-12-18',
+  objective:'Your final pre-Naples operation. Follow Val’s clues to track down your real Christmas presents.', heart:'Val has hidden something special for you', note:'Your real Christmas gifts!'},
+ {id:'q_cook', title:'Cook Something New', region:'r1', place:'Your kitchen, Handschuhsheim (home)', lat:49.4305, lng:8.6815, xp:80,
+  objective:'Cook a brand new dish you have never made before. Or ask Val to teach you one of her Italian recipes and cook it together.', reward:'Treat yourself: eat it slowly, with a glass of something nice', heart:'Val will want a taste (and the recipe)', note:'A new dish and a happy kitchen. Chef Manu! V'},
+ {id:'q_detox', title:'Digital Detox Evening', region:'r1', place:'Your favourite corner at home, Handschuhsheim', lat:49.4338, lng:8.6808, xp:60,
+  objective:'Two hours in the evening, completely phone-free. Read a book, take a walk or play a board game. The phone sleeps in another room.', heart:'Val loves it when you take care of you', note:'Two quiet hours just for you. Beautiful. V'},
+ {id:'q_oldfriend', title:'Text an Old Friend', region:'r1', place:'Anywhere you can send a message (or meet in person)', lat:49.4345, lng:8.6868, xp:80,
+  objective:'Message, call or meet a friend you have not seen in a long while. Tell them something real, and ask them something real back.', heart:'Val will be so happy you did this', note:'Old friends are gold. I love that you reached out. V'},
+ // ---- Heidelberg centre ----
+ {id:'q_gym', title:'Iron & Glory', region:'r2', place:'VeniceBeach Carré, Poststraße (Bismarckplatz)', lat:49.408021, lng:8.691842, xp:50, repeat:{mode:'day'}, drop:DROP,
+  objective:'Full gym session. Warm up, lift heavy, stretch. Leave nothing in the tank. Come back every day you feel like it: stats and RP are guaranteed, and the cash is a lucky bonus drop.', reward:'You’ve earned a long shower and a good dinner', heart:'Val will be proud of you', note:'Strong Manu. Now go stretch! V'},
+ {id:'q_russian_hw', title:'Russian Homework', region:'r2', place:'Zeki’s Unicafé, Grabengasse (or any cosy café, or home)', lat:49.411317, lng:8.705628, xp:110, repeat:{mode:'days',n:5},
+  objective:'Do your Russian homework. A weekend before class works perfectly. Pick a café or your sofa, put the phone away and finish every exercise. Say the new words out loud.', reward:'Treat yourself: a coffee while you study', heart:'Val is so proud of her Russian speaker', note:'Хорошо, Manu! Every word counts. V'},
+ {id:'q_russian_class', title:'Russian Class', region:'r2', place:'Zentrales Sprachlabor, Plöck (Uni Heidelberg)', lat:49.4095052, lng:8.7016437, xp:50, days:[1,3], after:'q_russian_hw', repeat:{mode:'day'}, drop:DROP,
+  objective:'Go to your Russian course at Heidelberg University on the Plöck. Course days are Monday and Wednesday, but it counts on any day you go. Bring your homework and your best accent.', heart:'Val loves that you are learning her language', note:'Молодец! Now say something to me in Russian tonight. V'},
+ {id:'q_gelato', title:'The Great Gelato Trial', region:'r2', place:'Eis Cafe Punto, Hauptstraße', lat:49.41158, lng:8.70504, xp:70,
+  objective:'You are the only qualified judge in Heidelberg. Taste a cone, give it a score out of 10 and write the verdict in your head.', reward:'Treat yourself: that cone is the reward', heart:'Val will want a full written review', note:'Italian expert opinion required. I trust the judge. V'},
+ {id:'q_reading', title:'One Hour, One Book', region:'r2', place:'Café Knösel, Haspelgasse', lat:49.41236, lng:8.70903, xp:90, repeat:{mode:'days',n:5},
+  objective:'Read for 30 to 60 minutes, anywhere you like (Café Knösel is the classic spot). Order something warm, phone face down. The cake is optional but encouraged.', reward:'Treat yourself: the cake', heart:'Val loves it when you take care of you', note:'A whole hour for you and a book. Love that. V'},
+ {id:'q_library', title:'Temple of Books', region:'r2', place:'Universitätsbibliothek, Plöck', lat:49.40997, lng:8.70552, xp:60,
+  objective:'Walk into the Universitätsbibliothek like the English Studies master you are. Find a seat, browse a shelf you never visited and borrow or read something.', heart:'Val will be so happy you did this', note:'Your old kingdom. Wander it with pride. V'},
+ {id:'q_friends', title:'Night Out with the Crew', region:'r2', place:'Kulturbrauerei Heidelberg, Leyergasse', lat:49.41314, lng:8.71337, xp:120,
+  objective:'Gather your friends and have a proper evening out with good food, a good drink and loud laughs.', reward:'Treat yourself: dessert, no questions', heart:'Val will brag about this to everyone', note:'Friends are the best medicine. Have fun, text me a pic. V'},
+ {id:'q_museum', title:'Old Things, New Eyes', region:'r2', place:'Kurpfälzisches Museum, Hauptstraße', lat:49.41136, lng:8.70290, xp:70,
+  objective:'Spend an hour in the Kurpfälzisches Museum. Pick your favourite object and tell Val why.', heart:'Val will want to hear your favourite piece', note:'I want to know your favourite piece. V'},
+ {id:'q_cinema', title:'Movie Night, Solo or Squad', region:'r2', place:'Gloria & Gloriette Kino, Hauptstraße', lat:49.41167, lng:8.70731, xp:80,
+  objective:'Catch a film at the cinema. Pick the one that looks the most interesting, not the safest.', reward:'Treat yourself: the big popcorn', heart:'Val is cheering for you', note:'Big screen, big snacks. Tell me what you watched. V'},
+ {id:'q_sunset', title:'Golden Hour at the Castle', region:'r2', place:'Heidelberger Schloss terrace', lat:49.40933, lng:8.71393, xp:70,
+  objective:'Go up to the castle terrace for sunset. Then wander back across the Alte Brücke and say hi to the bridge monkey.', reward:'Treat yourself: a long walk home by the river', heart:'Val will be so happy you did this', note:'The most romantic view in town. Even if I’m not there. V'},
+ {id:'q_picnic', title:'Neckar Lawn Day', region:'r2', place:'Neckarwiese', lat:49.41318, lng:8.69415, xp:80,
+  objective:'Take a blanket (or a jacket) to the Neckarwiese. Sit, chill, people-watch. Bring a friend if you feel like it.', reward:'Treat yourself: a drink and snacks by the water', heart:'Future-you will say thanks (and so will Val)', note:'Doing nothing is an achievement. V'},
+ {id:'q_restaurant', title:'Try a New Table', region:'r2', place:'Untere Straße, Altstadt (pick any place)', lat:49.41285, lng:8.70785, xp:100,
+  objective:'Pick a restaurant you have never tried, sit down and order the thing you are curious about. Then rate it out of ten.', reward:'Treat yourself: dessert comes first', heart:'Val will want a full review', note:'Surprise yourself. Tell me your score. V'},
+ {id:'q_morning', title:'Morning Person Challenge', region:'r2', place:'Old Town, Anlage promenade (any café or park path)', lat:49.4068, lng:8.6975, xp:80,
+  objective:'Be out of the house for coffee or a walk before 10:00 on a weekend morning. Early light, quiet streets, hot cup in hand.', reward:'Treat yourself: a proper breakfast afterwards', heart:'Val is cheering for you', note:'Early bird Manu! Who are you and where is the real one? V'},
+ {id:'q_livenight', title:'Live Night', region:'r2', place:'Stadthalle Heidelberg, Neckarstaden (or any concert, jazz bar or exhibition)', lat:49.412301, lng:8.700192, xp:100,
+  objective:'Go out for something live: a concert, a jazz bar or an exhibition opening. Pick what sounds fun, go early and soak it in.', heart:'Val will want every detail', note:'A night of culture and good company. Tell me the highlight! V'},
+ // ---- Rest of Heidelberg ----
+ {id:'q_botanic', title:'Jungle Break', region:'r3', place:'Botanischer Garten, Neuenheimer Feld', lat:49.4149, lng:8.66841, xp:80,
+  objective:'Walk through the greenhouses and the garden. Find the strangest plant and name it after a friend.', heart:'Val will smile when she hears about it', note:'Plant lover Manu. Cute. V'},
+ {id:'q_zoo', title:'Zoo Day Like a Kid', region:'r3', place:'Zoo Heidelberg', lat:49.41426, lng:8.66245, xp:100,
+  objective:'Go to the zoo. Pick your spirit animal and visit it twice.', reward:'Treat yourself: an ice cream for the road', heart:'Val will be so happy you did this', note:'Your spirit animal tells a lot. V'},
+ {id:'q_skama', title:'Gelato Rematch', region:'r3', place:'Skama Bros. Gelateria Italiana, Bahnstadt', lat:49.40172, lng:8.66979, xp:70,
+  objective:'A second contender for best gelato. Judge it by Italian standards and compare with your first verdict.', reward:'Treat yourself: a double scoop', heart:'Val will want the final ranking', note:'The ranking must be fair. Judge! V'},
+ {id:'q_koenigstuhl', title:'King of the Mountain', region:'r3', place:'Königstuhl summit (Fernsehturm)', lat:49.40372, lng:8.72843, xp:150, unlocks:'r4',
+  objective:'Ride the Bergbahn up (or hike!) to the Königstuhl and enjoy the view over the Rhine plain. Story quest: this one opens Walldorf.', reward:'Treat yourself: hot chocolate or a beer up there', heart:'Val will be proud of you', note:'King of the mountain! And a perfect story quest. V'},
+ {id:'q_squash', title:'Squash Showdown with Val', region:'r3', place:'Soccarena Heidelberg, Harbigweg 8 (Kirchheim)', lat:49.3934812, lng:8.6705667, xp:150, feat:true, venue:'Soccarena Heidelberg',
+  objective:'The day has finally come: you and Val on a squash court, rackets in hand, ball flying off all four walls. Book a court at Soccarena, warm up and play until somebody begs for water. Winner picks dinner.', reward:'Treat yourself: a big post-match meal, loser pays the first round', heart:'Val is SO ready to beat you', note:'We finally did it! Rematch soon. Loser buys. V'},
+ {id:'q_newcafe', title:'New Hood, New Café', region:'r3', place:'Weststadt, Römerstraße (or Neuenheim, Bahnstadt: any café you have not tried)', lat:49.4045, lng:8.6735, xp:60,
+  objective:'Pick a neighbourhood you have not explored yet (Weststadt, Neuenheim, Bahnstadt) and sit in a café you have never tried. Order whatever the barista recommends.', reward:'Treat yourself: whatever the barista recommends', heart:'Val will smile when she hears about it', note:'New corner of town, new favourite spot maybe? V'},
+ {id:'q_thermal', title:'Thermalbad / Sauna Reset', region:'r3', place:'Thermalbad Heidelberg, Vangerowstraße 4 (Iqbal-Ufer, Bergheim)', lat:49.4092858, lng:8.6798936, xp:100,
+  objective:'Unwind after a long week: warm thermal water, a sauna round or two, a nap on the lounger. Let your shoulders drop all the way down.', reward:'Treat yourself: something warm to drink afterwards', heart:'Val loves it when you take care of you', note:'Total reset. You earned every minute of it. V'},
+ {id:'q_bruschetta', title:'Pasquale’s Verdict', region:'r3', place:'La Bruschetta da Pasquale, Plöck 56', lat:49.409426, lng:8.703782, xp:120, feat:true,
+  objective:'Sit down at La Bruschetta da Pasquale and order like a true Italian: a bruschetta to start, then a pasta or a pizza that makes you homesick in the best way. Judge it the way only you can. Is it really Italian? Give Pasquale’s verdict out of ten.', reward:'Treat yourself: a tiramisù and an espresso to close the case', heart:'Val will want every detail of the verdict', note:'The Italian expert has spoken. Ciao ciao, Manu! V'},
+ // ---- Walldorf ----
+ {id:'q_astor', title:'Walldorf Time Travel', region:'r4', place:'Astorhaus Walldorf', lat:49.30436, lng:8.64988, xp:90, unlocks:'r5',
+  objective:'Visit the Astorhaus and learn about the Walldorf boy who became America’s first millionaire. Story quest: this one opens Mannheim.', heart:'Val will be so happy you did this', note:'A Walldorf story for you. V'},
+ {id:'q_baehr', title:'Café Hour in Walldorf', region:'r4', place:'Café Bähr, Hauptstraße', lat:49.30303, lng:8.64202, xp:60,
+  objective:'Read, write or daydream in a Walldorf café for an hour.', reward:'Treat yourself: whatever cake looks best', heart:'Val loves it when you take care of you', note:'New town, new coffee. V'},
+ {id:'q_capri', title:'Gelato Verdict, Walldorf Edition', region:'r4', place:'Capri Lounge Eiscafé, Hauptstraße', lat:49.30265, lng:8.64170, xp:60,
+  objective:'Taste-test the local ice cream. Give an honest score.', heart:'Val will want a score', note:'Hard-working judge. V'},
+ // ---- Mannheim ----
+ {id:'q_wasserturm', title:'Tower of Power', region:'r5', place:'Wasserturm, Friedrichsplatz', lat:49.48403, lng:8.47558, xp:80,
+  objective:'Visit the Wasserturm and sit by the fountains in the Friedrichsplatz. Enjoy the Mannheim vibe.', heart:'Val will be so happy you did this', note:'Mannheim, welcome. V'},
+ {id:'q_luisenpark', title:'Luisenpark Escape', region:'r5', place:'Luisenpark', lat:49.48648, lng:8.49225, xp:100,
+  objective:'Spend a few hours in the Luisenpark. Walk, sit by the lake and find the place you love the most.', reward:'Treat yourself: a picnic on the grass', heart:'Val will smile when she hears about it', note:'The prettiest park around. V'},
+ {id:'q_kunsthalle', title:'Art Attack', region:'r5', place:'Kunsthalle Mannheim, Friedrichsplatz', lat:49.4826, lng:8.47542, xp:100,
+  objective:'Visit the Kunsthalle. Pick a work you do not understand and decide what it means.', heart:'Val will want your interpretation', note:'Tell me your interpretation. V'},
+ {id:'q_planken', title:'Planken Coffee Break', region:'r5', place:'Café Planken, Planken O5', lat:49.48577, lng:8.47096, xp:70,
+  objective:'Grab a coffee on the Planken and watch the city go by.', reward:'Treat yourself: the nicest pastry', heart:'Val is cheering for you', note:'You made it all the way to Mannheim. V'}
+];
+
+/* =========================== STORAGE / STATE =========================== */
+const K = {state:'mq_state_v2', quests:'mq_quests_v2', cfg:'mq_cfg_v2', thr:'mq_thresholds_v1', rewards:'mq_rewards_v2', oldState:'mq_state_v1', oldQuests:'mq_quests_v1', seeded:'mq_seeded_v3', seeded5:'mq_seeded_v5'};
+const mem = {};
+function lsGet(k){ try{ return localStorage.getItem(k); }catch(e){ return mem[k]||null; } }
+function lsSet(k,v){ try{ localStorage.setItem(k,v); }catch(e){ mem[k]=v; } }
+function jget(k,def){ try{ const v=lsGet(k); return v?JSON.parse(v):def; }catch(e){ return def; } }
+function jset(k,v){ lsSet(k,JSON.stringify(v)); }
+
+const BASE_STATE = ()=>({done:{}, active:{}, seen:{}, unlocked:['r1','r2'], pending:[], vouchers:[], repeats:{}});
+function normQuest(q){
+  const d = DEFAULT_QUESTS.find(x=>x.id===q.id)||{};
+  const m = QMETA[q.id];
+  const o = Object.assign({}, q);
+  if(o.rp==null) o.rp = o.xp!=null ? o.xp : (d.rp||50);
+  delete o.xp;
+  if(o.cash==null) o.cash = m ? m[0] : Math.round(o.rp*2.5/10)*10;
+  if(!o.cat) o.cat = m ? m[1] : (o.unlocks?'story':'side');
+  if(!o.stats) o.stats = m ? Object.assign({},m[2]) : {chl:1};
+  return o;
+}
+function normDone(d,id,qs){
+  const q = (qs||[]).find(x=>x.id===id)||{};
+  const o = Object.assign({}, d);
+  if(o.rp==null) o.rp = d.xp!=null?d.xp:(q.rp||0);
+  delete o.xp;
+  if(o.cash==null) o.cash = q.cash!=null?q.cash:Math.round(o.rp*2.5/10)*10;
+  if(!o.medal) o.medal='silver';
+  if(!o.stats) o.stats = q.stats ? Object.assign({},q.stats) : {};
+  return o;
+}
+function normState(s,qs){
+  const o = Object.assign(BASE_STATE(), s||{});
+  if(!Array.isArray(o.vouchers)) o.vouchers=[];
+  if(!o.repeats || typeof o.repeats!=='object' || Array.isArray(o.repeats)) o.repeats={};
+  Object.keys(o.done).forEach(id=>{ o.done[id]=normDone(o.done[id],id,qs); });
+  /* repeatable quests: an old single completion becomes completion #1 of the history (keeps its ts, cash, RP) */
+  (qs||[]).forEach(q=>{
+    if(!q.repeat) return;
+    if(!Array.isArray(o.repeats[q.id])) o.repeats[q.id]=[];
+    if(o.done[q.id] && !o.repeats[q.id].length) o.repeats[q.id].push(Object.assign({},o.done[q.id]));
+    if(!o.repeats[q.id].length) delete o.repeats[q.id];
+  });
+  return o;
+}
+/* v5 seed: new quests (by id, once) + one-time repeatable patch for the four quests that became repeatable */
+const V5_NEW=['q_squash','q_cook','q_detox','q_oldfriend','q_morning','q_newcafe','q_thermal','q_livenight'];
+const V5_PATCH=['q_gym','q_russian_class','q_russian_hw','q_reading'];
+function seedV5(list,seeded){
+  const cp=o=>JSON.parse(JSON.stringify(o));
+  if(!seeded.includes('patch_repeat')){
+    seeded.push('patch_repeat');
+    V5_PATCH.forEach(id=>{ const t=list.find(q=>q.id===id), d=DEFAULT_QUESTS.find(q=>q.id===id); if(!t||!d) return;
+      ['rp','cash','stats','repeat','drop'].forEach(k=>{ if(d[k]!==undefined) t[k]=cp(d[k]); else delete t[k]; });
+      if(id==='q_reading') t.objective=d.objective; });
+  }
+  V5_NEW.forEach(id=>{ if(seeded.includes(id)) return; seeded.push(id); if(!list.some(q=>q.id===id)){ const d=DEFAULT_QUESTS.find(q=>q.id===id); if(d) list.push(cp(d)); } });
+  return list;
+}
+DEFAULT_QUESTS.forEach((q,i)=>{ DEFAULT_QUESTS[i]=normQuest(q); });
+let quests = jget(K.quests,null);
+if(!Array.isArray(quests)||!quests.length) quests = jget(K.oldQuests,null);       // migrate v1
+if(!Array.isArray(quests)||!quests.length) quests = JSON.parse(JSON.stringify(DEFAULT_QUESTS));
+/* migrate older saves: merge new seed quests by id (once), patch the old placeholder gym */
+(function(){
+  const NEW_IDS=['q_bruschetta','q_russian_hw','q_russian_class','q_heist'];
+  const seeded=jget(K.seeded,[]);
+  NEW_IDS.forEach(id=>{ if(seeded.includes(id)) return; seeded.push(id); if(!quests.some(q=>q.id===id)){ const d=DEFAULT_QUESTS.find(q=>q.id===id); if(d) quests.push(JSON.parse(JSON.stringify(d))); } });
+  jset(K.seeded,seeded);
+  const g=quests.find(q=>q.id==='q_gym'), gd=DEFAULT_QUESTS.find(q=>q.id==='q_gym');
+  if(g && /PLACEHOLDER/i.test(g.place||'')) Object.assign(g,{place:gd.place,lat:gd.lat,lng:gd.lng});
+})();
+{ const s5=jget(K.seeded5,[]); seedV5(quests,s5); jset(K.seeded5,s5); }
+quests = quests.map(normQuest); jset(K.quests,quests);
+let state = normState(jget(K.state,null)||jget(K.oldState,{}), quests); jset(K.state,state);
+let cfg   = Object.assign({units:'km', sound:false, pin:DEFAULT_PIN, loc:null}, jget(K.cfg,{}));
+if(cfg.pin==null) cfg.pin=DEFAULT_PIN;
+let rewards = jget(K.rewards,null);
+if(!Array.isArray(rewards)) { rewards = JSON.parse(JSON.stringify(DEFAULT_REWARDS)); jset(K.rewards,rewards); lsSet('mq_perks_v4','1'); }
+/* perk migration (once): drop untouched old seed perks, add the finalized list, keep GM-added/edited perks and all vouchers */
+(function(){
+  const flag='mq_perks_v4';
+  const have=rewards.some(r=>r.id.startsWith('rw2_'));
+  if(lsGet(flag) && have) return;
+  rewards = rewards.filter(r=>{ const o=OLD_SEED[r.id]; return !(o && r.name===o[0] && r.price===o[1]) ; });
+  DEFAULT_REWARDS.forEach(d=>{ if(!rewards.some(r=>r.id===d.id)) rewards.push(JSON.parse(JSON.stringify(d))); });
+  jset(K.rewards,rewards); lsSet(flag,'1');
+})();
+const thr = jget(K.thr,{});
+REGIONS.forEach(r=>{ if(r.unlock && thr[r.id]!=null) r.unlock.total = thr[r.id]; });
+const RID = Object.fromEntries(REGIONS.map(r=>[r.id,r]));
+function saveState(){ jset(K.state,state); }
+function saveCfg(){ jset(K.cfg,cfg); }
+function saveQuests(){ jset(K.quests,quests); }
+function saveRewards(){ jset(K.rewards,rewards); }
+function saveThr(){ const t={}; REGIONS.forEach(r=>{ if(r.unlock) t[r.id]=r.unlock.total; }); jset(K.thr,t); }
+
+/* =========================== HELPERS =========================== */
+const $ = s=>document.querySelector(s);
+const $$ = s=>[...document.querySelectorAll(s)];
+const esc = s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+function buzz(n){ try{ navigator.vibrate && navigator.vibrate(n||12); }catch(e){} }
+function toast(msg,ms){ const t=$('#toast'); t.textContent=msg; t.classList.add('on'); clearTimeout(toast.t); toast.t=setTimeout(()=>t.classList.remove('on'),ms||2600); }
+function haversine(a,b){ const R=6371000,t=x=>x*Math.PI/180,dLa=t(b.lat-a.lat),dLo=t(b.lng-a.lng); const h=Math.sin(dLa/2)**2+Math.cos(t(a.lat))*Math.cos(t(b.lat))*Math.sin(dLo/2)**2; return 2*R*Math.asin(Math.sqrt(h)); }
+function player(){ return cfg.loc||HOME; }
+function fmtDist(m){ const v = cfg.units==='mi' ? m/1609.344 : m/1000; return (v>=10?Math.round(v):v.toFixed(1))+(cfg.units==='mi'?' mi':' km'); }
+function distTo(q){ return fmtDist(haversine(player(),q)); }
+function inB(b,lat,lng){ return lat>=b[0][0]&&lat<=b[1][0]&&lng>=b[0][1]&&lng<=b[1][1]; }
+function detectRegion(lat,lng){
+  for(const id of DETECT_ORDER) if(inB(RID[id].bounds,lat,lng)) return id;
+  let best='r1',bd=1e12; REGIONS.forEach(r=>{ const d=haversine({lat,lng},{lat:r.label[0],lng:r.label[1]}); if(d<bd){bd=d;best=r.id;} }); return best;
+}
+function unlocked(rid){ return state.unlocked.includes(rid); }
+const HEIST_AT = new Date(2026,11,18,0,0,0).getTime();   // Fri 18 Dec 2026, 00:00 device-local
+function timeOpen(q){ return !q.heist || !!cfg.heistTest || Date.now()>=HEIST_AT; }
+const DAY_MS=86400000;
+function isRep(q){ return !!(q&&q.repeat); }
+function repList(id){ return (state.repeats&&state.repeats[id])||[]; }
+function repCount(id){ const r=repList(id); return r.length||(state.done[id]?1:0); }
+function lastTs(id){ const r=repList(id); if(r.length) return r[r.length-1].ts; return state.done[id]?state.done[id].ts:0; }
+function dayKey(ts){ const d=new Date(ts); return d.getFullYear()+'-'+d.getMonth()+'-'+d.getDate(); }
+function repRule(q){ return q.repeat.mode==='day' ? 'once per day' : 'once every '+(q.repeat.n||5)+' days'; }
+/* null = available now; otherwise {short, text} */
+function cooldown(q){
+  if(!isRep(q)) return null;
+  const lt=lastTs(q.id); if(!lt) return null; const now=Date.now();
+  if(q.repeat.mode==='day'){ return dayKey(lt)===dayKey(now) ? {short:'TMRW',text:'available tomorrow'} : null; }
+  const until=lt+(q.repeat.n||5)*DAY_MS; if(now>=until) return null;
+  const rem=until-now;
+  if(rem<DAY_MS){ const h=Math.max(1,Math.ceil(rem/3600000)); return {short:h+'H',text:'available in '+h+' hour'+(h===1?'':'s')}; }
+  const d=Math.ceil(rem/DAY_MS); return {short:d+'D',text:'available in '+d+' day'+(d===1?'':'s')};
+}
+/* every completion (repeat history flattened); state.done[id] is only the FIRST one of a repeatable */
+function allDone(){
+  const out=[];
+  Object.keys(state.done).forEach(id=>{ const r=repList(id);
+    if(r.length) r.forEach(e=>out.push(Object.assign({},state.done[id],e,{id}))); else out.push(Object.assign({},state.done[id],{id})); });
+  return out;
+}
+function undoEntry(id,ts){
+  const r=state.repeats&&state.repeats[id];
+  if(r&&r.length){ const i=r.findIndex(e=>e.ts===ts); if(i>=0) r.splice(i,1); if(!r.length){ delete state.repeats[id]; delete state.done[id]; } else state.done[id]=Object.assign({},r[0]); }
+  else delete state.done[id];
+}
+function status(q){ if(isRep(q)){ if(!unlocked(q.region)) return 'locked'; if(cooldown(q)) return 'cool'; return state.active[q.id]?'active':(state.seen[q.id]?'seen':'new'); }
+  if(state.done[q.id]) return 'done'; if(!unlocked(q.region)) return 'locked'; if(!timeOpen(q)) return 'timed'; if(state.active[q.id]) return 'active'; return state.seen[q.id]?'seen':'new'; }
+function doneCount(){ return Object.keys(state.done).length; }
+const sumDone = f=>allDone().reduce((a,d)=>a+(f(d)||0),0);
+function totalRp(){ return sumDone(d=>d.rp); }
+function earned(){ return sumDone(d=>d.cash); }
+function spent(){ return (state.vouchers||[]).reduce((a,v)=>a+(v.price||0),0); }
+function balance(){ return earned()-spent(); }
+function money(n){ return '$'+Math.round(n).toLocaleString('en-US'); }
+function rankOf(rp){ let i=0; RANKS.forEach((l,k)=>{ if(rp>=l.rp) i=k; }); return i; }
+function rankInfo(rp){ const i=rankOf(rp),cur=RANKS[i],nx=RANKS[i+1]; return {i,name:cur.name,cur:cur.rp,next:nx?nx.rp:null,pct:nx?(rp-cur.rp)/(nx.rp-cur.rp):1}; }
+function statTotals(){ const t={}; STATS.forEach(s=>t[s.k]=0); allDone().forEach(d=>STATS.forEach(s=>{ t[s.k]+=(d.stats&&d.stats[s.k])||0; })); return t; }
+function pick(a,seed){ return a[Math.abs(seed)%a.length]; }
+function hash(s){ let h=0; for(let i=0;i<s.length;i++) h=(h*31+s.charCodeAt(i))|0; return h; }
+function r10(n){ return Math.round(n/10)*10; }
+function medalPay(q,m){ if(q.fixedGold) return {cash:q.cash,rp:q.rp}; return {cash:r10(q.cash*MEDAL[m].cash), rp:Math.round(q.rp*MEDAL[m].rp)}; }
+
+/* glyphs (24x24). stroke icons unless in FILLED */
+const GL = {
+  dumbbell:'<path d="M6.5 6.5v11M17.5 6.5v11M3.5 9v6M20.5 9v6M6.5 12h11"/>',
+  book:'<path d="M4 5.5C6.5 4.5 9.5 4.5 12 6c2.5-1.5 5.5-1.5 8-.5V19c-2.5-1-5.5-1-8 .5-2.5-1.5-5.5-1.5-8-.5z"/><path d="M12 6v13.5"/>',
+  cup:'<path d="M5 9h11v5a5 5 0 0 1-5 5h-1a5 5 0 0 1-5-5z"/><path d="M16 10h2a2.5 2.5 0 0 1 0 5h-2"/><path d="M8 3.5v2M12 3.5v2"/>',
+  cone:'<path d="M6.500 10.500h11L12 22z"/><path d="M6.500 10.500a5.500 5.500 0 0 1 11 0z"/><path d="M9.500 13.500l2.500 5M14.500 13.500l-2.500 5"/>',
+  people:'<circle cx="9" cy="8" r="3"/><path d="M3 20c0-3.5 2.7-6 6-6s6 2.5 6 6"/><circle cx="17" cy="9" r="2.4"/><path d="M16.5 14.2c3 0 4.8 2 4.8 5"/>',
+  check:'<path d="M5 12.5l4.5 4.5L19 7.5" stroke-width="3.2"/>',
+  lock:'<rect x="5" y="11" width="14" height="10" rx="1"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
+  pin:'<path d="M12 22s7-6.2 7-12a7 7 0 0 0-14 0c0 5.8 7 12 7 12z"/><circle cx="12" cy="10" r="2.5"/>',
+  gift:'<rect x="4" y="9" width="16" height="11"/><path d="M12 9v11M4 13h16M12 9C9 9 8 4.5 11 5c1.5.3 1 4 1 4s0-3.7 1-4c3-.5 2 4-1 4"/>',
+  film:'<rect x="3.5" y="5" width="17" height="14" rx="1"/><path d="M8 5v14M16 5v14M3.5 9.5H8M3.5 14.5H8M16 9.5h4.5M16 14.5h4.5"/>',
+  dinner:'<path d="M7 3v8M5 3v5a2 2 0 0 0 4 0V3M7 11v10"/><path d="M17 21V3c-2.5 1.5-3.5 5-3.5 8H17"/>',
+  drop:'<path d="M12 3c3.5 4 6 7 6 10.5a6 6 0 0 1-12 0C6 10 8.500 7 12 3z"/>',
+  sparkle:'<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8z"/>',
+  bed:'<path d="M3 18V7M3 14h18v4M21 14v-2.5a3 3 0 0 0-3-3h-7V14"/><circle cx="7" cy="11" r="1.8"/>',
+  heart:'<path d="M12 21s-8-5.2-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 10c0 5.8-8 11-8 11z"/>',
+  car:'<path d="M4 15l1.5-5h13L20 15v4h-2.5v-2h-11v2H4z"/><circle cx="8" cy="14.5" r=".8"/><circle cx="16" cy="14.5" r=".8"/>',
+  mail:'<rect x="3" y="6" width="18" height="13" rx="1"/><path d="M3 7l9 7 9-7"/>',
+  ticket:'<path d="M3.5 8h17v2.5a1.8 1.8 0 0 0 0 3V16h-17v-2.5a1.8 1.8 0 0 0 0-3z"/><path d="M14 8v8" stroke-dasharray="1.5 2"/>',
+  wine:'<path d="M8 3h8v5a4 4 0 0 1-8 0z"/><path d="M12 12v8M8.500 20h7"/>',
+  music:'<path d="M9 18V6l10-2v12"/><circle cx="7" cy="18" r="2"/><circle cx="17" cy="16" r="2"/>',
+  racket:'<ellipse cx="9.5" cy="9.5" rx="5" ry="6.5" transform="rotate(-45 9.5 9.5)"/><path d="M13.5 13.5l6.5 6.5M6.5 6.5l6 6"/><circle cx="18.5" cy="5.5" r="1.6"/>',
+  moon:'<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/>'
+};
+const REWARD_ICONS = ['ticket','wine','film','dinner','drop','cup','cone','sparkle','bed','heart','car','mail','music','moon','gift'];
+const svg = (k,extra)=>'<svg viewBox="0 0 24 24" '+(extra||'')+'>'+(GL[k]||GL.gift)+'</svg>';
+function glyph(g){
+  if(g==='V') return '<svg viewBox="0 0 24 24" class="fl"><path d="M3.5 4.5h4.6L12 15.5l3.9-11h4.6L14.3 20h-4.6z"/></svg>';
+  if(g==='?') return '<svg viewBox="0 0 24 24" class="fl"><path d="M8.2 8.6C8.2 5.9 10 4.4 12.3 4.4c2.5 0 4.2 1.5 4.2 3.8 0 3.3-3.6 3.2-3.6 6.2H10c0-4.1 3.6-4.2 3.6-6 0-.8-.6-1.4-1.4-1.4-1 0-1.600.7-1.600 2.200zM9.900 16.400h3.200v3.200H9.900z"/></svg>';
+  if(g==='xmas') return '<svg viewBox="0 0 24 24" class="fl"><path d="M12 1.500l3.100 6.600 7.200.9-5.300 5 1.400 7.100L12 17.600l-6.400 3.500L7 14l-5.300-5 7.200-.9z"/><g fill="none" stroke="#7a4a00" stroke-width="1.600" stroke-linecap="round"><rect x="8.500" y="10.500" width="7" height="5" rx=".5"/><path d="M12 10.500v5M8.500 12.800h7"/></g></svg>';
+  if(g==='star') return '<svg viewBox="0 0 24 24" class="fl"><path d="M12 2.5l2.900 6.100 6.600.8-4.900 4.600 1.300 6.600L12 17.300l-5.900 3.300 1.300-6.600L2.500 9.400l6.600-.8z"/></svg>';
+  return svg(g);
+}
+function blipHtml(q,st,size){
+  const cat = CATS[q.cat]||CATS.side;
+  if(st==='cool') st='done';
+  const c = st==='done'?'#8a8a8a':st==='locked'?'#77777a':st==='timed'?'#9a8a55':cat.c;
+  const g = st==='done'?'check':st==='locked'?'lock':st==='timed'?(q.heist?'xmas':'lock'):cat.g;
+  return '<div class="blip '+(st==='done'?'done ':st==='locked'?'locked ':st==='timed'?'locked timed ':(q.heist?'xm ':(q.feat?'feat ':'')))+'" style="--c:'+c+'">'+glyph(g)+'</div>';
+}
+function medalSvg(m,s){
+  const M=MEDAL[m]||MEDAL.silver; s=s||28;
+  return '<svg width="'+s+'" height="'+s+'" viewBox="0 0 32 32" aria-label="'+M.n+' medal"><path d="M9 1h5l2 9h-6zM23 1h-5l-2 9h6z" fill="#c8362d"/><circle cx="16" cy="19" r="10.5" fill="'+M.c+'" stroke="'+M.c2+'" stroke-width="2"/><circle cx="16" cy="19" r="7.2" fill="none" stroke="'+M.c2+'" stroke-width="1" opacity=".7"/><path d="M16 13.400l1.700 3.500 3.800.5-2.800 2.600.7 3.800-3.400-1.900-3.400 1.900.7-3.800-2.800-2.600 3.800-.5z" fill="'+M.c2+'"/></svg>';
+}
+function segs(val,gain){ let h='<div class="segs">'; for(let i=0;i<STAT_MAX;i++) h+='<i class="'+(i<val?'on':(gain&&i<val+gain?'gain':''))+'"></i>'; return h+'</div>'; }
+function classToday(q){ return !!(q.days && q.days.includes(new Date().getDay()) && (isRep(q)?!cooldown(q):!state.done[q.id])); }
+const DAYN=['SUN','MON','TUE','WED','THU','FRI','SAT'];
+function statBoostHtml(q){
+  return STATS.filter(s=>q.stats&&q.stats[s.k]>0).map(s=>'<span class="sb">'+s.n+' '+'<b>'+Array.from({length:q.stats[s.k]},()=>'<u></u>').join('')+'</b></span>').join('');
+}
+
+/* =========================== MAP =========================== */
+let map=null, markerLayer=null, fogLayer=null, meMarker=null, gmTmp=null, selId=null, wpLine=null;
+const fogs={};
+function initMap(){
+  if(!window.L){ $('#map').innerHTML='<div class="empty" style="margin:120px 20px;color:#333">The map library could not load.<br>Check your connection and reload.</div>'; return; }
+  map = L.map('map',{zoomControl:false,zoomSnap:.25,zoomDelta:.5,attributionControl:true,preferCanvas:false,zoomAnimation:!reduced,fadeAnimation:!reduced,markerZoomAnimation:!reduced,minZoom:8,maxZoom:18});
+  map.attributionControl.setPrefix(false);
+  L.tileLayer(TILE.url,{subdomains:TILE.subdomains,maxZoom:19,attribution:TILE.attribution}).addTo(map);
+  map.createPane('fog').style.zIndex=450;
+  map.createPane('fogLabel').style.zIndex=455; map.getPane('fogLabel').style.pointerEvents='none';
+  fogLayer = L.layerGroup().addTo(map);
+  markerLayer = L.layerGroup().addTo(map);
+  fitOpen(false);
+  map.on('zoomend',renderMarkers);
+  map.on('click',e=>{ if(window.gmMode) openQuestForm(null,e.latlng); else closeSheet(); });
+  buildFog(); renderMarkers(); renderMe();
+}
+function rectLL(b){ return [[b[0][0],b[0][1]],[b[0][0],b[1][1]],[b[1][0],b[1][1]],[b[1][0],b[0][1]]]; }
+function buildFog(){
+  if(!map) return;
+  fogLayer.clearLayers();
+  REGIONS.forEach(r=>{
+    if(unlocked(r.id)) return;
+    const rings=[rectLL(r.bounds)].concat((r.holes||[]).map(h=>rectLL(RID[h].bounds)));
+    const fill=L.polygon(rings,{pane:'fog',className:'fogfill',stroke:false,fillColor:'#888',fillOpacity:.85,interactive:false,smoothFactor:0}).addTo(fogLayer);
+    const line=L.polygon(rings,{pane:'fog',className:'fogline',color:'#5a5d61',weight:1.5,opacity:.7,fill:false,interactive:false,dashArray:'1'}).addTo(fogLayer);
+    const rem=Math.max(0,r.unlock.total-doneCount());
+    const lbl=L.marker(r.label,{pane:'fogLabel',interactive:false,icon:L.divIcon({className:'',iconSize:[0,0],html:'<div class="fogLabel"><div class="lk">'+svg('lock')+'</div><b>'+esc(r.name.toUpperCase())+'</b><span>'+(rem>0?'Complete '+rem+' mission'+(rem>1?'s':'')+' to unlock':'Finish the story mission to unlock')+'</span></div>'})}).addTo(fogLayer);
+    fogs[r.id]={fill,line,lbl};
+  });
+}
+function pinIcon(q,st){
+  const sel=selId===q.id;
+  const chip = (st==='locked'||st==='timed') ? '' : '<div class="dp">'+(st==='done'?'DONE':st==='cool'?cooldown(q).short:distTo(q))+'</div>';
+  const rings = (sel||st==='active'||(st!=='locked'&&st!=='timed'&&classToday(q))) ? '<span class="ring"></span><span class="ring r2"></span>' : '';
+  const nb = st==='new' ? '<span class="nb">!</span>' : '';
+  let b=blipHtml(q,st==='seen'||st==='active'||st==='new'?'on':st);
+  if(sel) b=b.replace('class="blip ','class="blip sel ');
+  return L.divIcon({className:'',iconSize:[64,54],iconAnchor:[32,17],html:'<div class="bw">'+rings+b+nb+chip+'</div>'});
+}
+function renderMarkers(){
+  if(!map) return;
+  markerLayer.clearLayers();
+  const z=map.getZoom(), PX=40;
+  const groups=[];
+  quests.forEach(q=>{
+    const p=map.project([q.lat,q.lng],z);
+    let g=groups.find(g=>Math.hypot(g.x-p.x,g.y-p.y)<PX && g.items.length<99);
+    if(g){ g.items.push(q); const n=g.items.length; g.x=(g.x*(n-1)+p.x)/n; g.y=(g.y*(n-1)+p.y)/n; }
+    else groups.push({x:p.x,y:p.y,items:[q]});
+  });
+  groups.forEach(g=>{
+    if(g.items.length===1 || z>=17){
+      g.items.forEach(q=>{
+        const st=status(q);
+        const m=L.marker([q.lat,q.lng],{icon:pinIcon(q,st),title:st==='locked'?'Locked':q.title,keyboard:true,riseOnHover:true,zIndexOffset:selId===q.id?900:st==='active'?500:st==='new'?300:st==='locked'?-200:0});
+        m.on('click',()=>openSheet(q.id));
+        m.addTo(markerLayer);
+      });
+    } else {
+      const ll=map.unproject([g.x,g.y],z);
+      const allLocked=g.items.every(q=>status(q)==='locked');
+      const m=L.marker(ll,{icon:L.divIcon({className:'',iconSize:[40,40],iconAnchor:[20,20],html:'<div class="cluster '+(allLocked?'grey':'')+'">'+g.items.length+'</div>'})});
+      m.on('click',()=>{ closeSheet(); const b=L.latLngBounds(g.items.map(q=>[q.lat,q.lng])); map.flyToBounds(b.pad(.5),{maxZoom:17,duration:reduced?0:.7,padding:[40,40]}); buzz(); });
+      m.addTo(markerLayer);
+    }
+  });
+}
+function renderMe(){
+  if(!map) return;
+  if(meMarker) meMarker.remove();
+  meMarker=L.marker([player().lat,player().lng],{icon:L.divIcon({className:'',iconSize:[26,26],iconAnchor:[13,13],html:'<div class="me"><svg viewBox="0 0 24 24"><path d="M12 1.500L21.500 22 12 17 2.500 22z" fill="#2f8fe0" stroke="#fff" stroke-width="2" stroke-linejoin="round"/><path d="M12 6.500L16.800 17.500 12 15z" fill="#fff"/></svg></div>'}),interactive:false,zIndexOffset:-100}).addTo(map);
+}
+function fitOpen(anim){
+  if(!map) return;
+  const b=L.latLngBounds(REGIONS.filter(r=>unlocked(r.id)).map(r=>L.latLngBounds(r.bounds)).reduce((a,b)=>a.extend(b)));
+  const pts=quests.filter(q=>unlocked(q.region)&&!state.done[q.id]).map(q=>[q.lat,q.lng]).concat([[player().lat,player().lng]]);
+  const bb = pts.length>1 ? L.latLngBounds(pts) : b;
+  const opts={paddingTopLeft:[28,150],paddingBottomRight:[28,40],maxZoom:14.5};
+  if(anim && !reduced) map.flyToBounds(bb,Object.assign({duration:1.2},opts)); else map.fitBounds(bb,Object.assign({animate:false},opts));
+}
+function flyRegion(rid){
+  const r=RID[rid]; if(!map) return;
+  const b = rid==='r3' ? L.latLngBounds([[49.38,8.63],[49.42,8.74]]) : L.latLngBounds(r.bounds);
+  closeSheet();
+  if(reduced) map.fitBounds(b,{animate:false,paddingTopLeft:[10,120]}); else map.flyToBounds(b,{duration:1.6,paddingTopLeft:[10,120],paddingBottomRight:[10,20]});
+}
+function setWaypoint(id){
+  const q=quests.find(x=>x.id===id); if(!q||!map) return;
+  if(wpLine) wpLine.remove();
+  wpLine=L.polyline([[player().lat,player().lng],[q.lat,q.lng]],{color:'#b04ad8',weight:4,opacity:.9,dashArray:'2 9',lineCap:'round',interactive:false}).addTo(map);
+  toast('Waypoint set: '+q.title+' ('+distTo(q)+')');
+  buzz(10);
+}
+
+/* =========================== HUD / CHIPS =========================== */
+function renderHud(){
+  const rp=totalRp(), ri=rankInfo(rp);
+  $('#rkNum').textContent=ri.i+1;
+  $('#rkName').textContent=ri.name;
+  $('#rkRp').textContent = ri.next ? rp+'/'+ri.next : rp+' · MAX';
+  $('#rpBar').style.width=Math.round(ri.pct*100)+'%';
+  $('#cashTxt').textContent=money(balance());
+  const nw=quests.filter(q=>status(q)==='new').length;
+  const d=$('#qDot'); d.hidden=!nw; d.textContent=nw;
+  $('#chips').innerHTML=REGIONS.map(r=>{
+    const lk=!unlocked(r.id);
+    return '<button class="chip press'+(lk?' lock':'')+'" data-fly="'+r.id+'">'+(lk?svg('lock'):'')+esc(r.name)+'</button>';
+  }).join('');
+}
+
+/* =========================== CARDS =========================== */
+function rewardBox(q,m){
+  if(q.fixedGold) return '<div class="rw"><div class="h">REWARDS &middot; ALWAYS GOLD</div><div class="r"><span class="cs">+'+money(q.cash)+'</span><span class="rpv">+'+q.rp+' RP</span>'+statBoostHtml(q)+'</div></div>';
+  if(q.drop){ const v=q.drop.vals||[]; return '<div class="rw"><div class="h">REWARDS &middot; STATS &amp; RP GUARANTEED</div><div class="r"><span class="rpv">+'+q.rp+' RP</span>'+statBoostHtml(q)+'<span class="dr">&#9733; Bonus drop chance: '+Math.round((q.drop.p||0)*100)+'% for '+money(Math.min.apply(null,v))+'&ndash;'+money(Math.max.apply(null,v))+'</span></div></div>'; }
+  const p = m ? medalPay(q,m) : {cash:q.cash,rp:q.rp};
+  return '<div class="rw"><div class="h">REWARDS</div><div class="r"><span class="cs">+'+money(p.cash)+'</span><span class="rpv">+'+p.rp+' RP</span>'+statBoostHtml(q)+'</div></div>';
+}
+function cardHtml(q,opt){
+  opt=opt||{};
+  const st=status(q), locked=st==='locked', done=st==='done', rep=isRep(q), cd=rep?cooldown(q):null;
+  if(locked) return '<article class="mc pl"><div class="mchd">MISSION <span class="sp"></span><span class="tg d">LOCKED</span></div><div class="mcb"><div class="mcttl"><div class="bl">'+blipHtml(q,'locked')+'</div><h3>Locked mission</h3></div><p class="obj">Unlock '+esc(RID[q.region].name)+' to reveal this mission.</p></div></article>';
+  if(st==='timed') return '<article class="mc pl"><div class="mchd">MISSION <span class="tg d">LOCKED</span><span class="tg g">&#9733; SPECIAL</span></div><div class="mcb"><div class="mcttl"><div class="bl">'+blipHtml(q,'timed')+'</div><h3>'+esc(q.title)+'</h3></div><p class="obj">Unlocks Dec 18. Something is being prepared for you. Come back then.</p><div class="place">'+svg('lock')+'<span>THE CHRISTMAS HEIST \u2014 unlocks Dec 18</span></div></div></article>';
+  const dd=state.done[q.id];
+  const tag = (rep?'<span class="tg r">&#8635; REPEATABLE</span>':'') + (done?'<span class="tg d">PASSED</span>' : (st==='new'?'<span class="tg">NEW</span>':''));
+  const feat = q.feat ? '<span class="tg g">&#9733; FEATURED</span>' : '';
+  const dayTag = q.days ? '<span class="tg o">'+q.days.map(d=>DAYN[d]).join(' / ')+'</span>'+(classToday(q)?'<span class="tg">CLASS DAY TODAY</span>':'') : '';
+  const nextTag = (q.after && state.done[q.after] && !done && !cd && lastTs(q.after)>lastTs(q.id)) ? '<span class="tg">UP NEXT</span>' : '';
+  const story = q.heist ? '<span class="tg g">&#9733; SPECIAL OPERATION</span>' : (q.unlocks && RID[q.unlocks] ? '<span class="tg g">&#9733; STORY</span>' : '');
+  const near = cfg.loc && haversine(cfg.loc,q)<150;
+  let btns='';
+  if(done) btns='<div class="btns"><button class="btn press" data-view="'+q.id+'">VIEW ON MAP</button></div>';
+  else if(cd) btns='<div class="btns">'+(opt.list?'<button class="btn press" data-view="'+q.id+'">SHOW ON MAP</button>':'<button class="btn press" data-wp="'+q.id+'">SET WAYPOINT</button>')+'<button class="btn go press cdbtn" disabled aria-disabled="true">'+esc(cd.text.toUpperCase())+'</button></div>';
+  else{
+    const act=state.active[q.id];
+    btns='<div class="btns">'
+     +(opt.list?'<button class="btn press" data-view="'+q.id+'">SHOW ON MAP</button>':'<button class="btn press" data-wp="'+q.id+'">SET WAYPOINT</button>')
+     +(act?'':'<button class="btn sec press" data-start="'+q.id+'">START</button>')
+     +'<button class="btn go press" data-complete="'+q.id+'">COMPLETE</button></div>';
+  }
+  const gm='<div class="btns gmonly"><button class="btn sec sm press" data-edit="'+q.id+'">EDIT</button><button class="btn warn sm press" data-del="'+q.id+'">DELETE</button></div>';
+  const n=rep?repCount(q.id):0, last=rep&&n?allDone().filter(e=>e.id===q.id).sort((a,b)=>b.ts-a.ts)[0]:null;
+  const repBox = rep ? '<div class="repbox"><b>'+(n?'Completed '+n+'&times;':'Not completed yet')+'</b><span>'+repRule(q)+'</span><em class="'+(cd?'cd':'ok')+'">'+(cd?'Cooldown: '+esc(cd.text):'Available now')+'</em></div>'
+    +(last?'<div class="medalrow">'+medalSvg(last.medal,24)+'<span>Last run: '+new Date(last.ts).toLocaleDateString('en-GB',{day:'numeric',month:'short'})+' · '+(last.drop===true?'bonus drop '+money(last.cash):last.drop===false?'stats &amp; RP':money(last.cash))+' · '+last.rp+' RP</span></div>':'') : '';
+  const tip = (!done && !cd && !opt.list) ? '<p class="tip">'+(near?'Looks like you’re at the place. Go for it!':'It counts whenever you say so. Val trusts you.')+' <a style="color:#bbb" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&travelmode=walking&destination='+q.lat+','+q.lng+'">Open in Maps</a></p>' : '';
+  return '<article class="mc pl'+((q.feat||q.heist)&&!done?' feat':'')+(q.heist&&!done?' xm':'')+'"><div class="mchd">MISSION '+tag+feat+nextTag+dayTag+story+(near&&!done?'<span class="tg o">YOU’RE HERE</span>':'')+'<span class="sp"></span>'+(done?'':'<span class="pill">'+distTo(q)+'</span>')+'</div><div class="mcb">'
+   +'<div class="mcttl"><div class="bl">'+blipHtml(q,done?'done':'on')+'</div><h3>'+esc(q.title)+'</h3></div>'
+   +'<div class="giver"><span class="vb">V</span><span>Mission giver: <b>VAL</b></span></div>'
+   +'<p class="obj">'+esc(q.objective)+'</p>'
+   +'<div class="place">'+svg('pin')+'<span>'+esc(q.place)+(q.unlocks&&RID[q.unlocks]&&!unlocked(q.unlocks)?' · unlocks '+esc(RID[q.unlocks].name):'')+'</span></div>'
+   +repBox
+   +(done?'<div class="medalrow">'+medalSvg(dd.medal,30)+'<span>'+MEDAL[dd.medal].n+' medal · '+money(dd.cash)+' · '+dd.rp+' RP</span></div>':(cd?'':rewardBox(q)))
+   +(q.reward?'<p class="treat">'+svg('gift')+'<span>'+esc(q.reward)+'</span></p>':'')
+   +'<p class="heart">'+svg('heart')+'<span>'+esc(q.heart||HEARTS[Math.abs(hash(q.id))%HEARTS.length])+'</span></p>'
+   +btns+tip+gm+'</div></article>';
+}
+
+/* sheet */
+function openSheet(id){
+  const q=quests.find(x=>x.id===id); if(!q) return;
+  if(status(q)==='locked'){ toast('Locked. Unlock '+RID[q.region].name+' first.'); buzz(); return; }
+  if(selId && selId!==id) markSeen(selId,true);
+  selId=id; buzz(8);
+  $('#sheetBody').innerHTML=cardHtml(q);
+  $('#sheet').classList.add('on'); document.body.classList.add('sheetopen');
+  $('#sheet').scrollTop=0;
+  renderMarkers();
+  if(map){
+    const sh=$('#sheet').getBoundingClientRect().height;
+    const z=Math.max(map.getZoom(),15);
+    const pt=map.project([q.lat,q.lng],z).add([0,sh/2+20]);
+    const c=map.unproject(pt,z);
+    if(reduced) map.setView(c,z,{animate:false}); else map.flyTo(c,z,{duration:.8});
+  }
+}
+function markSeen(id,silent){ if(!state.seen[id]){ state.seen[id]=true; saveState(); } if(!silent) renderAll(); }
+function checkHeist(){
+  const q=quests.find(x=>x.heist); if(!q||state.done[q.id]||!timeOpen(q)) { if(q&&!timeOpen(q)) renderAll(); return; }
+  renderAll();
+  if(state.heistSeen) return;
+  state.heistSeen=true; saveState();
+  const ob=$('#opban'); $('#opbBody').innerHTML='<small>&#10052; NEW OPERATION &#10052;</small><b>'+esc(q.title)+'</b><em>Tap to open the briefing</em>';
+  ob.classList.add('on'); buzz([40,60,40,60,120]); fanfare(true);
+  const close=go=>{ clearTimeout(close.t); ob.classList.remove('on'); if(go){ setTab('map'); setTimeout(()=>openSheet(q.id),150); } };
+  ob.onclick=()=>close(true); close.t=setTimeout(()=>close(false),6500);
+}
+function closeSheet(){
+  if(!selId && !$('#sheet').classList.contains('on')) return;
+  const id=selId; selId=null;
+  $('#sheet').classList.remove('on'); document.body.classList.remove('sheetopen');
+  if(id) markSeen(id,false);
+}
+function refreshSheet(){ if(selId){ const q=quests.find(x=>x.id===selId); if(q) $('#sheetBody').innerHTML=cardHtml(q); } }
+
+/* tabs */
+let tab='map', qFilter='todo';
+function setTab(t){
+  tab=t; $$('.view').forEach(v=>v.classList.toggle('on',v.id==='v-'+t));
+  $$('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.tab===t));
+  if(t==='map'&&map) setTimeout(()=>map.invalidateSize(),50);
+  if(t!=='map') closeSheet();
+  renderAll();
+}
+function renderQuests(){
+  let h='<h1 class="page">Missions</h1><p class="sub">From Val. All of them are just for you.</p>';
+  h+='<div class="seg"><button data-qf="todo" class="'+(qFilter==='todo'?'on':'')+'">TO DO</button><button data-qf="all" class="'+(qFilter==='all'?'on':'')+'">ALL</button></div>';
+  REGIONS.forEach(r=>{
+    const list=quests.filter(q=>q.region===r.id);
+    if(unlocked(r.id)){
+      const rest=q=>isRep(q)?!!cooldown(q):!!state.done[q.id];
+      const shown=list.filter(q=>qFilter==='all'||!state.done[q.id]||isRep(q));
+      const dn=list.filter(q=>state.done[q.id]).length;
+      h+='<div class="rhead"><span>'+esc(r.name.toUpperCase())+'</span><small>'+dn+'/'+list.length+' passed</small></div>';
+      h+= shown.length ? '<div class="stack">'+shown.sort((a,b)=>(rest(a)?1:0)-(rest(b)?1:0)).map(q=>cardHtml(q,{list:true})).join('')+'</div>' : '<div class="empty">All passed here. Respect.</div>';
+    } else {
+      const rem=Math.max(0,r.unlock.total-doneCount()), pct=Math.min(1,doneCount()/r.unlock.total);
+      const story=quests.find(q=>q.unlocks===r.id);
+      h+='<div class="rhead"><span>'+esc(r.name.toUpperCase())+'</span><small>undiscovered</small></div>';
+      h+='<div class="lockbox">'+svg('lock')+'<b>'+list.length+' SECRET MISSION'+(list.length===1?'':'S')+'</b><span>Complete '+rem+' more mission'+(rem===1?'':'s')+(story?' or pass the story mission "'+esc(story.title)+'"':'')+' to unlock.</span><div class="rpbar"><i style="width:'+Math.round(pct*100)+'%"></i></div></div>';
+    }
+  });
+  $('#questsBody').innerHTML=h;
+}
+function renderPlayer(){
+  const rp=totalRp(), ri=rankInfo(rp), st=statTotals();
+  const medals={gold:0,silver:0,bronze:0}; allDone().forEach(d=>medals[d.medal]++);
+  let h='<h1 class="page">Player</h1><p class="sub">Manu · stats, rank and progress</p>'
+   +'<div class="pcard"><div class="shield">'+(ri.i+1)+'</div><div style="flex:1;min-width:0"><small>RANK '+(ri.i+1)+' OF '+RANKS.length+'</small><h2>'+esc(ri.name)+'</h2><div class="rpbar" style="height:10px"><i style="width:'+Math.round(ri.pct*100)+'%"></i></div><small>'+(ri.next?rp+' / '+ri.next+' RP · next: '+esc(RANKS[ri.i+1].name):rp+' RP · max rank')+'</small></div></div>'
+   +'<div class="balance"><small>CASH</small><span class="money">'+money(balance())+'</span></div>'
+   +'<div class="stt"><div class="h"><span>CHARACTER</span><span>0–'+STAT_MAX+'</span></div>'+STATS.map(s=>{ const v=Math.min(STAT_MAX,st[s.k]); return '<div class="str"><span>'+s.n+'</span>'+segs(v)+'<b>'+v+'</b></div>'; }).join('')+'</div>'
+   +'<div class="tri"><div><b>'+medals.gold+'</b><span>Gold</span></div><div><b>'+medals.silver+'</b><span>Silver</span></div><div><b>'+medals.bronze+'</b><span>Bronze</span></div></div>'
+   +'<div class="stt" style="margin-top:10px"><div class="h"><span>COLLECTIBLES · PLACES VISITED</span><span>'+doneCount()+'/'+quests.length+'</span></div>'
+   +REGIONS.map(r=>{ const l=quests.filter(q=>q.region===r.id), d=l.filter(q=>state.done[q.id]).length; return '<div class="str"><span style="width:134px;font-size:11px;letter-spacing:.05em">'+esc(r.name.toUpperCase())+'</span><div class="rpbar" style="flex:1;margin:0"><i style="width:'+(l.length?Math.round(d/l.length*100):0)+'%;background:#e9edf2"></i></div><b>'+d+'/'+l.length+'</b></div>'; }).join('')+'</div>';
+  $('#playerBody').innerHTML=h;
+}
+function renderPerks(){
+  const bal=balance();
+  let h='<h1 class="page">Perks</h1><p class="sub">Spend your cash on real-life vouchers from Val.</p>'
+   +'<div class="balance" style="margin-top:0"><small>YOUR CASH</small><span class="money">'+money(bal)+'</span></div><div style="margin-top:12px">';
+  h+=[...rewards].sort((a,b)=>a.price-b.price).map(r=>{
+    const can=bal>=r.price;
+    return '<div class="perk '+(can?'':'cant')+'"><div class="ic">'+svg(r.icon)+'</div><div class="tx"><h4>'+esc(r.name)+'</h4><p>'+esc(r.desc)+'</p></div><div class="pr"><span class="money">'+money(r.price)+'</span><button class="btn sm '+(can?'go':'sec')+' press" style="flex:none;min-width:82px;min-height:44px" data-redeem="'+r.id+'">'+(can?'REDEEM':'NEED '+money(r.price-bal))+'</button><span class="gmonly" style="gap:4px"><button class="btn sec sm press" style="min-width:44px;min-height:44px" data-editrw="'+r.id+'" aria-label="Edit perk">&#9998;</button></span></div></div>';
+  }).join('');
+  h+='</div><div class="btns gmonly"><button class="btn gold press" data-addrw>+ ADD PERK</button></div>';
+  const vs=state.vouchers||[];
+  h+='<div class="rhead" style="margin-top:26px"><span>MY VOUCHERS</span><small>'+vs.filter(v=>!v.used).length+' ready</small></div>';
+  if(!vs.length) h+='<div class="empty">No vouchers yet. Earn some cash and redeem a perk.</div>';
+  else h+=[...vs].reverse().map(v=>'<div class="ticket '+(v.used?'used':'')+'"><div class="l"><small>VOUCHER FROM VAL · '+esc(v.code)+'</small><h4>'+esc(v.name)+'</h4><em>Claimed '+new Date(v.ts).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'})+(v.used?' · used':'')+'</em></div><div class="r">'+(v.used?'':'<button class="btn press" data-showv="'+esc(v.id)+'">SHOW TO VAL</button><button class="btn sec press" data-usev="'+esc(v.id)+'" style="color:#222;border-color:#222">MARK USED</button>')+'</div>'+(v.used?'<span class="stamp">USED</span>':'')+'</div>').join('');
+  $('#perksBody').innerHTML=h;
+}
+function renderLog(){
+  const ids=allDone().sort((a,b)=>b.ts-a.ts);
+  let h='<h1 class="page">Mission log</h1><p class="sub">Everything you did for yourself. Val is keeping count.</p>'
+   +'<div class="tri"><div><b>'+ids.length+'</b><span>Completions</span></div><div><b style="color:var(--green);font-size:19px;line-height:27px">'+money(earned())+'</b><span>Earned</span></div><div><b style="color:var(--blue)">'+totalRp()+'</b><span>Total RP</span></div></div><div style="height:12px"></div>';
+  if(!ids.length) h+='<div class="empty">Nothing here yet.<br>Pick a blip on the map and go do something nice for yourself.</div>';
+  else h+='<div class="stack">'+ids.map(d=>{ const id=d.id; return '<div class="entry"><div style="flex:none">'+medalSvg(d.medal,32)+'</div><div class="tx"><h4>'+esc(d.title||id)+'</h4><div class="d">'+new Date(d.ts).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'})+' · '+esc(d.place||'')+'</div>'+(d.note?'<p>&ldquo;'+esc(d.note)+'&rdquo;</p>':'')+(d.proof?'<div class="d" style="color:var(--gold)">Note / photo proof: '+esc(d.proof)+'</div>':'')+'<div class="btns gmonly" style="margin-top:8px"><button class="btn warn sm press" data-undo="'+esc(id)+'" data-uts="'+d.ts+'">UNDO</button></div></div><div class="am">'+(d.drop===false?'<span class="money" style="font-size:11px;font-family:var(--hd);letter-spacing:.06em;color:#bbb">STATS &amp; RP</span>':'<span class="money">+'+money(d.cash)+'</span>')+(d.drop===true?'<small style="color:var(--gold);display:block">BONUS DROP</small>':'')+'<small>+'+d.rp+' RP</small></div></div>'; }).join('')+'</div>';
+  $('#logBody').innerHTML=h;
+}
+function renderSettings(){
+  const gm=window.gmMode;
+  $('#setBody').innerHTML='<h1 class="page">Settings</h1><p class="sub">Make it yours.</p>'
+  +'<div class="panel">'
+   +'<div class="srow"><div>Distance units<small>Kilometres (default) or miles</small></div><div class="seg" style="margin:0;width:130px"><button data-unit="km" class="'+(cfg.units!=='mi'?'on':'')+'">KM</button><button data-unit="mi" class="'+(cfg.units==='mi'?'on':'')+'">MI</button></div></div>'
+   +'<div class="srow"><div>Sound<small>Little fanfare on MISSION PASSED</small></div><button class="switch press '+(cfg.sound?'on':'')+'" data-sound role="switch" aria-checked="'+!!cfg.sound+'" aria-label="Sound"></button></div>'
+   +'<div class="srow"><div>My position<small>'+(cfg.loc?'Using your real location':'Start point: Handschuhsheim')+'</small></div><div style="display:flex;gap:6px"><button class="btn sm press" style="flex:none;min-width:80px" data-useloc>LOCATE ME</button>'+(cfg.loc?'<button class="btn sec sm press" style="flex:none;min-width:60px" data-homeloc>HOME</button>':'')+'</div></div>'
+  +'</div>'
+  +'<div class="panel"><div class="srow"><div>Add to Home Screen<small>On iPhone: Share, then "Add to Home Screen" for a full-screen app.</small></div></div></div>'
+  +'<div class="panel"><div class="srow"><div>Game Master<small>For Val only</small></div></div>'
+  +(gm?'<div class="srow"><div>Game Master mode is ON</div><button class="btn gold sm press" style="flex:none" data-gmpanel>OPEN PANEL</button></div>'
+      :'<div class="pinrow"><input id="pinIn" type="password" inputmode="numeric" maxlength="8" placeholder="PIN" aria-label="Game master PIN"><button class="btn sm press" style="flex:none" data-pin>ENTER</button></div>')
+  +'</div>'
+  +'<p class="sub" style="text-align:center;margin-top:24px">MANU: THE QUESTS &middot; a gift from Val &#9829;<br>Map &copy; OpenStreetMap contributors</p>';
+}
+function renderAll(){
+  renderHud(); renderMarkers();
+  if(tab==='quests') renderQuests();
+  if(tab==='player') renderPlayer();
+  if(tab==='perks') renderPerks();
+  if(tab==='log') renderLog();
+  if(tab==='set') renderSettings();
+  refreshSheet();
+}
+
+/* =========================== GAME FLOW =========================== */
+function startQuest(id){ state.active[id]=true; state.seen[id]=true; saveState(); buzz(15); toast('Mission started. Have fun!'); renderAll(); }
+function askComplete(id){
+  const q=quests.find(x=>x.id===id); if(!q||(!isRep(q)&&state.done[id])) return;
+  const cd=isRep(q)?cooldown(q):null; if(cd){ toast('On cooldown: '+cd.text+'.'); buzz([30,40,30]); return; }
+  if(q.drop){
+    showModal('<h2>Complete mission</h2><p class="sub">'+esc(q.title)+'. Stats and RP are guaranteed. Cash is a lucky bonus drop ('+Math.round(q.drop.p*100)+'% chance of '+q.drop.vals.map(money).join(' / ')+').</p>'
+     +'<label class="chk"><input type="checkbox" id="cProof"><span>Photo proof taken (just tick it, Val trusts you)<small>Gold medal, payout unchanged</small></span></label>'
+     +'<label class="f">Or write a short note (also Gold)</label><input id="cNote" maxlength="80" placeholder="e.g. New personal best">'
+     +'<label class="chk"><input type="checkbox" id="cQuick"><span>I only kind of did it (quick version)<small>Bronze medal, payout unchanged</small></span></label>'
+     +'<p class="tip">Otherwise: Silver medal. Repeatable: '+repRule(q)+'.</p>'
+     +'<div class="row"><button class="btn sec press" data-close>CANCEL</button><button class="btn go press" id="cOk">PASS MISSION</button></div>');
+    $('#cOk').onclick=()=>{ const o={proof:$('#cProof').checked,note:$('#cNote').value.trim(),quick:$('#cQuick').checked}; closeModal(); completeQuest(id,o); }; return;
+  }
+  if(q.fixedGold){ showModal('<h2>Complete the heist?</h2><p class="sub">'+esc(q.title)+'. Only if you found every present. Always a Gold medal: '+money(q.cash)+' · '+q.rp+' RP.</p><div class="row"><button class="btn sec press" data-close>NOT YET</button><button class="btn go press" id="cOk">PASS MISSION</button></div>'); $('#cOk').onclick=()=>{ closeModal(); completeQuest(id,{proof:true}); }; return; }
+  const s=medalPay(q,'silver'), g=medalPay(q,'gold'), b=medalPay(q,'bronze');
+  showModal('<h2>Complete mission</h2><p class="sub">'+esc(q.title)+'. Never required, just a bonus:</p>'
+   +'<label class="chk"><input type="checkbox" id="cProof"><span>Photo proof taken (just tick it, Val trusts you)<small>Gold medal · '+money(g.cash)+' · '+g.rp+' RP</small></span></label>'
+   +'<label class="f">Or write a short note (also Gold)</label><input id="cNote" maxlength="80" placeholder="e.g. The view was unreal">'
+   +'<label class="chk"><input type="checkbox" id="cQuick"><span>I only kind of did it (quick version)<small>Bronze medal · '+money(b.cash)+' · '+b.rp+' RP</small></span></label>'
+   +'<p class="tip">Otherwise: Silver medal · '+money(s.cash)+' · '+s.rp+' RP'+(isRep(q)?' · Repeatable: '+repRule(q):'')+'</p>'
+   +'<div class="row"><button class="btn sec press" data-close>CANCEL</button><button class="btn go press" id="cOk">PASS MISSION</button></div>');
+  $('#cOk').onclick=()=>{ const o={proof:$('#cProof').checked,note:$('#cNote').value.trim(),quick:$('#cQuick').checked}; closeModal(); completeQuest(id,o); };
+}
+function completeQuest(id,o){
+  o=o||{};
+  const q=quests.find(x=>x.id===id); if(!q) return;
+  const rep=isRep(q);
+  if(rep){ const cd=cooldown(q); if(cd){ toast('On cooldown: '+cd.text+'.'); return; } } else if(state.done[id]) return;
+  const medal = q.fixedGold ? 'gold' : o.quick ? 'bronze' : ((o.proof||(o.note&&o.note.length>=3)) ? 'gold' : 'silver');
+  let pay, drop=null;
+  if(q.drop){ const hit=Math.random()<(q.drop.p||0); drop=hit; pay={cash:hit?q.drop.vals[Math.floor(Math.random()*q.drop.vals.length)]:0, rp:q.rp}; }
+  else pay=medalPay(q,medal);
+  const rpBefore=totalRp(), rb=rankOf(rpBefore), stBefore=statTotals();
+  const note=q.note||pick(NOTES,hash(id));
+  const rec={ts:Date.now(),rp:pay.rp,cash:pay.cash,medal,stats:Object.assign({},q.stats),title:q.title,place:q.place,reward:q.reward||'',note,region:q.region,proof:o.note||(o.proof?'photo':'')};
+  if(drop!==null) rec.drop=drop;
+  const firstTime=!state.done[id];
+  if(rep){ if(!Array.isArray(state.repeats[id])) state.repeats[id]=state.done[id]?[Object.assign({},state.done[id])]:[]; state.repeats[id].push(Object.assign({},rec)); if(firstTime) state.done[id]=rec; }
+  else state.done[id]=rec;
+  delete state.active[id]; state.seen[id]=true;
+  const rpAfter=totalRp(), ra=rankOf(rpAfter);
+  const nu=checkUnlocks();
+  saveState();
+  closeSheet(); buzz([30,40,60]);
+  renderAll();
+  showPassed(q,note,{medal,pay,drop,firstTime,base:{cash:q.cash,rp:q.rp},rpBefore,rpAfter,newRank:ra>rb?ra:-1,stBefore,nu});
+  pendingToasts={q,stBefore};
+}
+let pendingToasts=null;
+/* GTA-style stat-up toasts: one per stat, stacked, auto-dismiss */
+function statToasts(q,before,delay){
+  const box=$('#statToasts'); let n=0;
+  STATS.forEach(s=>{
+    const g=(q.stats&&q.stats[s.k])||0, v0=Math.min(STAT_MAX,before[s.k]), v1=Math.min(STAT_MAX,before[s.k]+g);
+    if(!g||v1<=v0) return;
+    const i=n++;
+    setTimeout(()=>{
+      const el=document.createElement('div'); el.className='sttoast';
+      el.innerHTML='<b>'+s.n+' INCREASED</b>'+segs(v0,v1-v0);
+      box.appendChild(el); requestAnimationFrame(()=>el.classList.add('on'));
+      setTimeout(()=>{ el.classList.remove('on'); setTimeout(()=>el.remove(),400); },3600);
+    },delay+i*420);
+  });
+}
+function checkUnlocks(){
+  const out=[]; let again=true;
+  while(again){ again=false;
+    REGIONS.forEach(r=>{
+      if(unlocked(r.id)||!r.unlock) return;
+      const story=quests.some(q=>q.unlocks===r.id&&state.done[q.id]);
+      if(doneCount()>=r.unlock.total || story){ state.unlocked.push(r.id); state.pending.push(r.id); out.push(r.id); again=true; }
+    });
+  }
+  return out;
+}
+function tween(dur,delay,fn,end){
+  if(reduced){ fn(1); end&&end(); return; }
+  const t0=performance.now()+delay;
+  (function tick(now){ const p=Math.max(0,Math.min(1,(now-t0)/dur)); fn(1-Math.pow(1-p,3)); if(p<1) requestAnimationFrame(tick); else end&&end(); })(performance.now());
+}
+function showPassed(q,note,r){
+  const ov=$('#passed'); ov.classList.add('on');
+  const ri0=rankInfo(r.rpBefore), M=MEDAL[r.medal];
+  const bonusTxt = q.drop ? (r.drop?'Lucky! A cash bonus dropped':'Training done: stats & RP guaranteed') : q.fixedGold ? 'Special operation: always Gold' : r.medal==='gold' ? 'Bonus +'+money(r.pay.cash-q.cash)+' for the proof' : r.medal==='bronze' ? 'Quick version: half the cash' : 'Standard completion';
+  const sp=Array.from({length:14},(_,i)=>'<i style="left:'+(5+((i*37)%90))+'%;top:'+(4+((i*53)%40))+'%;animation-delay:'+((i*.37)%2.2).toFixed(2)+'s"></i>').join('');
+  const gains=STATS.filter(s=>q.stats&&q.stats[s.k]>0);
+  $('#passedBody').innerHTML='<div class="sparkles">'+(r.medal==='gold'?sp:'')+'</div>'
+   +'<h1 class="mpt">MISSION<br>PASSED!</h1><div class="mpband">'
+   +'<div class="mpn">'+esc(q.title)+'</div>'
+   +'<div class="mpm">'+medalSvg(r.medal,54)+'<div><b>'+M.n+' medal completion</b><small>'+bonusTxt+'</small></div></div>'
+   +(q.drop?(r.drop?'<div class="bdrop">&#9733; BONUS DROP! &#9733;</div>':'<div class="bdrop plain">STATS &amp; RP GAINED</div>'):'')
+   +'<div class="mpr">'+(q.drop&&!r.drop?'<span class="money" id="mpCash" style="display:none"></span><span class="nodrop">NO CASH DROP</span>':'<span class="money" id="mpCash">$0</span>')+'<span class="rp" id="mpRp">+0 RP</span></div>'
+   +'<div class="mprk"><span id="mpRkL">RANK '+(ri0.i+1)+' · '+esc(ri0.name.toUpperCase())+'</span><span id="mpRk">'+r.rpBefore+' RP</span></div><div class="rpbar" style="height:10px"><i id="mpBar" style="width:'+Math.round(ri0.pct*100)+'%"></i></div>'
+   +'<div class="mpst">'+gains.map(s=>{ const v=Math.min(STAT_MAX,r.stBefore[s.k]), g=Math.min(q.stats[s.k],STAT_MAX-v); return '<div class="str" data-st="'+s.k+'"><span>'+s.n+'</span>'+segs(v)+'<b>+'+q.stats[s.k]+'</b></div>'; }).join('')+'</div>'
+   +(r.newRank>=0?'<div class="rankup"><small>RANK UP!</small>Rank '+(r.newRank+1)+' · '+esc(RANKS[r.newRank].name)+'</div>':'')
+   +'<div class="pnote"><b>VAL’S NOTE</b>'+esc(note)+'</div>'
+   +(q.reward?'<div class="unl" style="color:var(--gold)">Treat yourself: '+esc(q.reward.replace(/^Treat yourself:\s*/i,''))+'</div>':'')
+   +(q.venue&&r.firstTime?'<div class="unl" style="color:var(--gold)">&#9733; NEW LOCATION UNLOCKED: '+esc(q.venue)+'</div>':'')
+   +(r.nu.length?'<div class="unl">&#128275; New area unlocked: '+r.nu.map(x=>esc(RID[x].name)).join(', ')+'</div>':'')
+   +'</div><button class="btn go press" id="passedOk">CONTINUE</button>';
+  $('#passed').scrollTop=0;
+  tween(1300,700,e=>{ $('#mpCash').textContent='+'+money(r.pay.cash*e); $('#mpRp').textContent='+'+Math.round(r.pay.rp*e)+' RP'; });
+  const bar=$('#mpBar');
+  tween(1300,700,e=>{ const rp=r.rpBefore+(r.rpAfter-r.rpBefore)*e; $('#mpRk').textContent=Math.round(rp)+' RP'; const ri=rankInfo(rp); bar.style.width=Math.round((ri.i>ri0.i?1:ri.pct)*100)+'%'; },()=>{ const f=rankInfo(r.rpAfter); $('#mpRkL').textContent='RANK '+(f.i+1)+' · '+f.name.toUpperCase(); bar.style.transition='width .5s'; bar.style.width=Math.round(f.pct*100)+'%'; });
+  // stat fill-up: gain segments pop in one after another
+  let n=0;
+  gains.forEach(s=>{ const row=document.querySelector('.mpst [data-st="'+s.k+'"] .segs'); const v=Math.min(STAT_MAX,r.stBefore[s.k]);
+    for(let i=0;i<q.stats[s.k]&&v+i<STAT_MAX;i++){ const seg=row.children[v+i]; setTimeout(()=>seg.classList.add('gain'),reduced?0:2000+(n++)*260); } });
+  fanfare(); buzz([20,30,20,30,80]);
+  $('#passedOk').onclick=()=>{ ov.classList.remove('on'); if(pendingToasts){ const pt=pendingToasts; pendingToasts=null; statToasts(pt.q,pt.stBefore,reduced?100:350); } runPending(); };
+}
+function runPending(){
+  if(!state.pending.length) return;
+  const rid=state.pending.shift(); saveState();
+  setTab('map'); setTimeout(()=>revealRegion(rid),450);
+}
+function revealRegion(rid){
+  const r=RID[rid], f=fogs[rid];
+  const rv=$('#reveal'); $('#revName').textContent=r.name.toUpperCase();
+  const nq=quests.filter(q=>q.region===rid).length;
+  $('#revSub').textContent=nq+' new mission'+(nq===1?'':'s')+' on the map';
+  rv.classList.remove('out'); rv.classList.add('on'); buzz([40,60,40,60,120]);
+  if(!reduced) fanfare(true);
+  if(f){ [f.fill,f.line].forEach(p=>{ const el=p.getElement&&p.getElement(); if(el) el.classList.add('dissolve'); }); const le=f.lbl.getElement(); if(le&&le.firstChild) le.firstChild.classList.add('dissolve'); }
+  if(map){ const b=L.latLngBounds(r.bounds); const bb = rid==='r3'?L.latLngBounds([[49.38,8.63],[49.42,8.74]]):b;
+    if(reduced) map.fitBounds(bb,{animate:false}); else map.flyToBounds(bb,{duration:2.6,paddingTopLeft:[10,100]}); }
+  setTimeout(()=>{ buildFog(); renderAll(); },reduced?50:1900);
+  setTimeout(()=>{ rv.classList.add('out'); },reduced?1200:3400);
+  setTimeout(()=>{ rv.classList.remove('on'); if(state.pending.length) runPending(); else toast('Tap the new blips to see your missions.'); },reduced?1500:4100);
+}
+/* sound */
+let actx=null;
+function fanfare(big){
+  if(!cfg.sound) return;
+  try{ actx=actx||new (window.AudioContext||window.webkitAudioContext)(); const t=actx.currentTime;
+    (big?[392,523,659,784,1047]:[523,659,784,1047]).forEach((f,i)=>{ const o=actx.createOscillator(),g=actx.createGain(); o.type='triangle'; o.frequency.value=f; g.gain.setValueAtTime(0,t+i*.12); g.gain.linearRampToValueAtTime(.18,t+i*.12+.02); g.gain.exponentialRampToValueAtTime(.001,t+i*.12+.5); o.connect(g).connect(actx.destination); o.start(t+i*.12); o.stop(t+i*.12+.55); });
+  }catch(e){}
+}
+
+/* =========================== PERKS =========================== */
+function askRedeem(id){
+  const r=rewards.find(x=>x.id===id); if(!r) return;
+  const bal=balance();
+  if(bal<r.price){ toast('Need '+money(r.price-bal)+' more. Go do a mission!'); buzz([30,30]); return; }
+  showModal('<h2>Redeem perk?</h2><div class="perk" style="margin-top:12px"><div class="ic">'+svg(r.icon)+'</div><div class="tx"><h4>'+esc(r.name)+'</h4><p>'+esc(r.desc)+'</p></div></div>'
+   +'<p class="sub" style="margin-top:12px">This costs <b class="money" style="font-size:15px">'+money(r.price)+'</b>. You will have '+money(bal-r.price)+' left.</p>'
+   +'<div class="row"><button class="btn sec press" data-close>CANCEL</button><button class="btn go press" id="rdYes">REDEEM</button></div>');
+  $('#rdYes').onclick=()=>{
+    const ts=Date.now();
+    state.vouchers.push({id:'v_'+ts.toString(36),rid:r.id,name:r.name,desc:r.desc,icon:r.icon,price:r.price,ts,used:false,code:'VAL-'+(Math.abs(hash(r.id+ts))%9000+1000)});
+    saveState(); closeModal(); buzz([30,40,60]); renderAll(); toast('Voucher added to My Vouchers!');
+  };
+}
+function showVoucher(id){
+  const v=state.vouchers.find(x=>x.id===id); if(!v) return;
+  showModal('<div class="vbig"><div class="ic">'+svg(v.icon)+'</div><small>VOUCHER FROM VAL</small><h2>'+esc(v.name)+'</h2><p>'+esc(v.desc||'')+'</p><div class="code">'+esc(v.code)+'</div><p style="margin-top:10px;font-size:11px">Claimed '+new Date(v.ts).toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric'})+'</p></div><div class="row"><button class="btn sec press" data-close>CLOSE</button><button class="btn press" data-usev="'+esc(v.id)+'">MARK USED</button></div>');
+}
+function rewardForm(id){
+  const r=id?rewards.find(x=>x.id===id):{name:'',price:300,icon:'gift',desc:''};
+  showModal('<h2>'+(id?'Edit perk':'New perk')+'</h2><form id="rwForm" autocomplete="off"><label class="f">Name</label><input name="name" required maxlength="50" value="'+esc(r.name)+'">'
+   +'<label class="f">Description</label><textarea name="desc" maxlength="160">'+esc(r.desc)+'</textarea>'
+   +'<div class="grid2"><div><label class="f">Price ($)</label><input name="price" type="number" min="0" step="10" value="'+r.price+'"></div><div><label class="f">Icon</label><select name="icon">'+REWARD_ICONS.map(k=>'<option value="'+k+'"'+(k===r.icon?' selected':'')+'>'+k+'</option>').join('')+'</select></div></div>'
+   +'<div class="row"><button type="button" class="btn sec press" data-close>CANCEL</button>'+(id?'<button type="button" class="btn warn press" id="rwDel">DELETE</button>':'')+'<button class="btn go press" type="submit">SAVE</button></div></form>');
+  $('#rwForm').onsubmit=e=>{ e.preventDefault(); const f=new FormData(e.target); const o={name:(f.get('name')||'').trim(),desc:(f.get('desc')||'').trim(),price:Math.max(0,parseInt(f.get('price'))||0),icon:f.get('icon')};
+    if(id) Object.assign(rewards.find(x=>x.id===id),o); else rewards.push(Object.assign({id:'rw_'+Date.now().toString(36)},o));
+    saveRewards(); closeModal(); renderAll(); toast('Perk saved.'); if($('#gmPanel').classList.contains('on')) openGM(); };
+  const d=$('#rwDel'); if(d) d.onclick=()=>{ rewards=rewards.filter(x=>x.id!==id); saveRewards(); closeModal(); renderAll(); toast('Perk deleted.'); if($('#gmPanel').classList.contains('on')) openGM(); };
+}
+
+/* =========================== LOCATION =========================== */
+function useLocation(){
+  if(!navigator.geolocation){ toast('Location is not available here. Using your Handschuhsheim start point.'); return; }
+  toast('Looking for you…');
+  navigator.geolocation.getCurrentPosition(p=>{ cfg.loc={lat:p.coords.latitude,lng:p.coords.longitude}; saveCfg(); renderMe(); renderAll(); toast('Found you!'); if(map) map.flyTo([cfg.loc.lat,cfg.loc.lng],Math.max(map.getZoom(),14),{animate:!reduced}); },
+    ()=>{ toast('Could not get your location. Using your Handschuhsheim start point.'); }, {timeout:9000,maximumAge:60000,enableHighAccuracy:true});
+}
+
+/* =========================== MODALS / GAME MASTER =========================== */
+function showModal(html){ $('#modalBody').innerHTML=html; $('#modal').classList.add('on'); $('#modalBody').scrollTop=0; }
+function closeModal(){ $('#modal').classList.remove('on'); if(gmTmp){ gmTmp.remove(); gmTmp=null; } }
+window.gmMode=false;
+function setGM(on){
+  window.gmMode=on; document.body.classList.toggle('gm',on);
+  try{ sessionStorage.setItem('mq_gm',on?'1':''); }catch(e){}
+  if(map) setTimeout(()=>map.invalidateSize(),50);
+  renderAll(); if(on) toast('Game Master mode on. Tap the map to add a quest.',3200); else closeGM();
+}
+function openQuestForm(q,latlng){
+  const isNew=!q;
+  const lat=q?q.lat:+latlng.lat.toFixed(5), lng=q?q.lng:+latlng.lng.toFixed(5);
+  if(isNew && map){ if(gmTmp) gmTmp.remove(); gmTmp=L.marker([lat,lng],{icon:L.divIcon({className:'',iconSize:[30,30],html:'<div class="gmtap"></div>'}),interactive:false}).addTo(map); }
+  q=q||{title:'',region:detectRegion(lat,lng),objective:'',heart:'',rp:80,cash:200,cat:'side',stats:{chl:1},reward:'',place:'',note:'',unlocks:''};
+  const ro=REGIONS.map(r=>'<option value="'+r.id+'"'+(r.id===q.region?' selected':'')+'>'+esc(r.name)+'</option>').join('');
+  const uo='<option value="">No (normal quest)</option>'+REGIONS.filter(r=>r.unlock).map(r=>'<option value="'+r.id+'"'+(r.id===q.unlocks?' selected':'')+'>Story: unlocks '+esc(r.name)+'</option>').join('');
+  const co=Object.keys(CATS).map(k=>'<option value="'+k+'"'+(k===q.cat?' selected':'')+'>'+esc(CATS[k].n)+'</option>').join('');
+  showModal('<h2>'+(isNew?'New quest':'Edit quest')+'</h2><p class="sub">'+lat+', '+lng+' &middot; region auto-detected</p>'
+   +'<form id="qform" autocomplete="off"><label class="f">Title</label><input name="title" required maxlength="40" value="'+esc(q.title)+'" placeholder="e.g. Sunday Swim">'
+   +'<label class="f">Place name</label><input name="place" value="'+esc(q.place)+'" placeholder="e.g. Hallenbad Nord">'
+   +'<label class="f">Objective</label><textarea name="objective" required>'+esc(q.objective)+'</textarea>'
+   +'<label class="f">Heart line</label><input name="heart" value="'+esc(q.heart)+'" placeholder="Val will be proud of you">'
+   +'<div class="grid2"><div><label class="f">Cash ($, silver)</label><input name="cash" type="number" min="0" step="10" value="'+q.cash+'"></div><div><label class="f">RP (silver)</label><input name="rp" type="number" min="0" max="1000" step="5" value="'+q.rp+'"></div></div>'
+   +'<label class="f">Stat boosts (points, 0-3)</label><div class="grid5">'+STATS.map(s=>'<div><small>'+s.n.slice(0,5)+'</small><input name="st_'+s.k+'" type="number" min="0" max="3" value="'+((q.stats&&q.stats[s.k])||0)+'"></div>').join('')+'</div>'
+   +'<div class="grid2"><div><label class="f">Region</label><select name="region">'+ro+'</select></div><div><label class="f">Blip type</label><select name="cat">'+co+'</select></div></div>'
+   +'<label class="f">Reward line (optional)</label><input name="reward" value="'+esc(q.reward)+'" placeholder="Treat yourself: a gelato">'
+   +'<label class="f">Val’s note on completion (optional)</label><input name="note" value="'+esc(q.note||'')+'">'
+   +'<label class="f">Story quest?</label><select name="unlocks">'+uo+'</select>'
+   +'<div class="grid2"><div><label class="f">Latitude</label><input name="lat" type="number" step="any" value="'+lat+'"></div><div><label class="f">Longitude</label><input name="lng" type="number" step="any" value="'+lng+'"></div></div>'
+   +'<div class="row"><button type="button" class="btn sec press" data-close>CANCEL</button><button class="btn go press" type="submit">SAVE</button></div></form>');
+  $('#qform').onsubmit=e=>{ e.preventDefault(); const f=new FormData(e.target), g=k=>(f.get(k)||'').toString().trim();
+    const stats={}; STATS.forEach(s=>{ const v=Math.max(0,Math.min(3,parseInt(g('st_'+s.k))||0)); if(v) stats[s.k]=v; });
+    const o={title:g('title'),place:g('place')||'Somewhere nice',objective:g('objective'),heart:g('heart'),rp:Math.max(0,parseInt(g('rp'))||0),cash:Math.max(0,parseInt(g('cash'))||0),cat:g('cat'),stats,region:g('region'),reward:g('reward'),note:g('note'),unlocks:g('unlocks'),lat:parseFloat(g('lat')),lng:parseFloat(g('lng'))};
+    if(!isFinite(o.lat)||!isFinite(o.lng)){ toast('Latitude/longitude must be numbers.'); return; }
+    if(!o.unlocks) delete o.unlocks;
+    if(isNew){ o.id='q_'+Date.now().toString(36); quests.push(o); }
+    else Object.assign(quests.find(x=>x.id===q.id),o);
+    saveQuests(); closeModal(); buzz(); toast(isNew?'Quest added!':'Quest saved.'); renderAll(); buildFog(); const gp=$('#gmPanel'); if(gp.classList.contains('on')) openGM();
+  };
+}
+function deleteQuest(id){
+  const q=quests.find(x=>x.id===id); if(!q) return;
+  showModal('<h2>Delete quest?</h2><p class="sub">"'+esc(q.title)+'" will be removed. Progress already earned stays.</p><div class="row"><button class="btn sec press" data-close>CANCEL</button><button class="btn warn press" id="delYes">DELETE</button></div>');
+  $('#delYes').onclick=()=>{ quests=quests.filter(x=>x.id!==id); delete state.active[id]; saveQuests(); saveState(); closeModal(); closeSheet(); renderAll(); toast('Quest deleted.'); const gp=$('#gmPanel'); if(gp.classList.contains('on')) openGM(); };
+}
+function openGM(){
+  const t=REGIONS.filter(r=>r.unlock).map(r=>'<div class="srow"><div style="flex:1">'+esc(r.name)+'<small>unlock after N completed quests</small></div><input style="width:80px" type="number" min="0" max="999" data-thr="'+r.id+'" value="'+r.unlock.total+'" aria-label="Threshold for '+esc(r.name)+'"></div>').join('');
+  const ql=quests.map(q=>'<div class="qrow"><span><b>'+esc(q.title)+'</b><small>'+esc(RID[q.region]?RID[q.region].name:q.region)+' &middot; '+money(q.cash)+' &middot; '+q.rp+' RP'+(q.unlocks?' &middot; story':'')+(state.done[q.id]?' &middot; done':'')+'</small></span><button class="btn sec press" data-edit="'+q.id+'" aria-label="Edit">&#9998;</button><button class="btn warn press" data-del="'+q.id+'" aria-label="Delete">&#10005;</button></div>').join('');
+  const rl=[...rewards].sort((a,b)=>a.price-b.price).map(r=>'<div class="qrow"><span><b>'+esc(r.name)+'</b><small>'+money(r.price)+'</small></span><button class="btn sec press" data-editrw="'+r.id+'" aria-label="Edit perk">&#9998;</button></div>').join('');
+  const vl=(state.vouchers||[]).map(v=>'<div class="qrow"><span><b>'+esc(v.name)+'</b><small>'+esc(v.code)+(v.used?' &middot; used':' &middot; open')+'</small></span>'+(v.used?'':'<button class="btn sec sm press" data-usev="'+esc(v.id)+'">USED</button>')+'</div>').join('')||'<small style="color:#888">No vouchers claimed yet.</small>';
+  $('#gmBody').innerHTML='<h2 style="color:var(--gold)">Game Master</h2><p class="sub">Val’s control room. Tap the map to add a quest where you tap.</p>'
+   +'<h3 class="sec">SPECIAL OPERATION</h3><div class="panel" style="padding:2px 0"><div class="srow"><div>Unlock Christmas Heist now (test)<small>'+(Date.now()>=HEIST_AT?'Real date reached: it is open anyway':'Normally unlocks Fri 18 Dec 2026')+'</small></div><button class="switch press '+(cfg.heistTest?'on':'')+'" data-heisttest role="switch" aria-checked="'+!!cfg.heistTest+'" aria-label="Unlock Christmas Heist now (test)"></button></div></div>'
+   +'<h3 class="sec">UNLOCK THRESHOLDS</h3><div class="panel" style="padding:2px 0">'+t+'</div><button class="btn sec sm press" data-savethr>SAVE THRESHOLDS</button>'
+   +'<h3 class="sec">QUESTS ($ / RP / STATS) ('+quests.length+')</h3><div>'+ql+'</div>'
+   +'<h3 class="sec">PERKS ('+rewards.length+')</h3><div>'+rl+'</div><div class="btns"><button class="btn gold sm press" data-addrw>+ ADD PERK</button></div>'
+   +'<h3 class="sec">VOUCHERS</h3><div>'+vl+'</div>'
+   +'<h3 class="sec">PIN</h3><div class="pinrow" style="padding:0"><input id="newPin" type="text" inputmode="numeric" maxlength="8" placeholder="New PIN" value="'+esc(cfg.pin)+'"><button class="btn sec sm press" style="flex:none" data-savepin>CHANGE</button></div>'
+   +'<h3 class="sec">BACKUP</h3><div class="btns"><button class="btn sec sm press" data-export>DOWNLOAD JSON</button><button class="btn sec sm press" data-copyjson>COPY JSON</button></div>'
+   +'<label class="f">Paste JSON to import</label><textarea id="impTxt" placeholder="Paste exported JSON here"></textarea><div class="btns"><button class="btn sec sm press" data-import>IMPORT</button><label class="btn sec sm press" style="cursor:pointer">LOAD FILE<input type="file" accept="application/json,.json" id="impFile" hidden></label></div>'
+   +'<h3 class="sec">DANGER ZONE</h3><div class="btns"><button class="btn warn sm press" data-reset>RESET PROGRESS</button><button class="btn warn sm press" data-restoreq>RESTORE DEFAULT QUESTS</button></div>'
+   +'<div class="row"><button class="btn press" data-close>CLOSE</button></div>';
+  $('#gmPanel').classList.add('on');
+}
+function closeGM(){ $('#gmPanel').classList.remove('on'); }
+function exportData(){ return JSON.stringify({app:'manu-quests',version:2,exported:new Date().toISOString(),quests,rewards,thresholds:Object.fromEntries(REGIONS.filter(r=>r.unlock).map(r=>[r.id,r.unlock.total])),progress:state,seeded:{v3:jget(K.seeded,[]),v5:jget(K.seeded5,[])}},null,2); }
+function importData(txt){
+  let d; try{ d=JSON.parse(txt); }catch(e){ toast('That is not valid JSON.'); return; }
+  if(!d||!Array.isArray(d.quests)){ toast('No quest list found in that JSON.'); return; }
+  const ok=d.quests.filter(q=>q&&q.id&&q.title&&isFinite(q.lat)&&isFinite(q.lng)&&RID[q.region]);
+  if(!ok.length){ toast('No valid quests found.'); return; }
+  const s5=(d.seeded&&Array.isArray(d.seeded.v5))?d.seeded.v5.slice():[];
+  seedV5(ok,s5); jset(K.seeded5,s5);
+  quests=ok.map(q=>normQuest(Object.assign({objective:'',place:'',heart:''},q))); saveQuests();
+  if(Array.isArray(d.rewards)){ rewards=d.rewards.filter(r=>r&&r.id&&r.name).map(r=>Object.assign({price:0,icon:'gift',desc:''},r)); saveRewards(); }
+  if(d.thresholds) REGIONS.forEach(r=>{ if(r.unlock&&isFinite(d.thresholds[r.id])) r.unlock.total=+d.thresholds[r.id]; }); saveThr();
+  if(d.progress&&d.progress.done){ state=normState(d.progress,quests); saveState(); }
+  buildFog(); renderAll(); fitOpen(false); toast('Imported '+quests.length+' quests.'); openGM();
+}
+function resetProgress(){
+  showModal('<h2>Reset progress?</h2><p class="sub">RP, cash, medals, vouchers and unlocked areas go back to the start. The quest list and perks stay.</p><div class="row"><button class="btn sec press" data-close>CANCEL</button><button class="btn warn press" id="rstYes">RESET</button></div>');
+  $('#rstYes').onclick=()=>{ state=BASE_STATE(); saveState(); closeModal(); buildFog(); renderAll(); fitOpen(false); toast('Progress reset.'); };
+}
+
+/* =========================== EVENTS =========================== */
+document.addEventListener('click',e=>{
+  const t=e.target.closest('button,a,[data-close]'); if(!t) return;
+  const d=t.dataset;
+  if(d.close!==undefined){ if(t.closest('#gmPanel')) closeGM(); else closeModal(); return; }
+  if(d.tab){ setTab(d.tab); buzz(6); return; }
+  if(d.fly){ flyRegion(d.fly); return; }
+  if(d.complete) return askComplete(d.complete);
+  if(d.start) return startQuest(d.start);
+  if(d.wp) return setWaypoint(d.wp);
+  if(d.view){ setTab('map'); setTimeout(()=>{ openSheet(d.view); },120); return; }
+  if(d.edit){ openQuestForm(quests.find(x=>x.id===d.edit)); return; }
+  if(d.del) return deleteQuest(d.del);
+  if(d.undo){ undoEntry(d.undo,+d.uts); saveState(); renderAll(); toast('Undone.'); return; }
+  if(d.redeem) return askRedeem(d.redeem);
+  if(d.showv) return showVoucher(d.showv);
+  if(d.usev){ const v=state.vouchers.find(x=>x.id===d.usev); if(v){ v.used=true; v.usedTs=Date.now(); saveState(); closeModal(); renderAll(); toast('Marked as used.'); if($('#gmPanel').classList.contains('on')) openGM(); } return; }
+  if(d.addrw!==undefined) return rewardForm();
+  if(d.editrw) return rewardForm(d.editrw);
+  if(d.qf){ qFilter=d.qf; renderQuests(); return; }
+  if(d.unit){ cfg.units=d.unit; saveCfg(); renderAll(); return; }
+  if(d.sound!==undefined){ cfg.sound=!cfg.sound; saveCfg(); renderSettings(); if(cfg.sound) fanfare(); return; }
+  if(d.useloc!==undefined) return useLocation();
+  if(d.homeloc!==undefined){ cfg.loc=null; saveCfg(); renderMe(); renderAll(); return; }
+  if(d.pin!==undefined){ const v=$('#pinIn').value.trim(); if(v===cfg.pin){ setGM(true); } else { toast('Wrong PIN.'); buzz([40,40,40]); } return; }
+  if(d.heisttest!==undefined){ cfg.heistTest=!cfg.heistTest; if(cfg.heistTest) state.heistSeen=false; saveCfg(); saveState(); renderAll(); openGM(); if(cfg.heistTest) { closeGM(); setTimeout(checkHeist,150); } else toast('Christmas Heist locked again.'); return; }
+  if(d.gmpanel!==undefined) return openGM();
+  if(d.savethr!==undefined){ $$('[data-thr]').forEach(i=>{ RID[i.dataset.thr].unlock.total=Math.max(0,parseInt(i.value)||0); }); saveThr(); const nu=checkUnlocks(); saveState(); buildFog(); renderAll(); toast('Thresholds saved.'); if(nu.length){ closeGM(); runPending(); } return; }
+  if(d.savepin!==undefined){ const v=$('#newPin').value.trim(); if(v.length<3){ toast('PIN needs at least 3 digits.'); return; } cfg.pin=v; saveCfg(); toast('PIN changed.'); return; }
+  if(d.export!==undefined){ const b=new Blob([exportData()],{type:'application/json'}),a=document.createElement('a'); a.href=URL.createObjectURL(b); a.download='manu-quests-backup.json'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(a.href),2000); toast('Backup downloaded.'); return; }
+  if(d.copyjson!==undefined){ const s=exportData(); (navigator.clipboard?navigator.clipboard.writeText(s):Promise.reject()).then(()=>toast('JSON copied.'),()=>{ $('#impTxt').value=s; $('#impTxt').select(); toast('Copy it from the box below.'); }); return; }
+  if(d.import!==undefined) return importData($('#impTxt').value);
+  if(d.reset!==undefined) return resetProgress();
+  if(d.restoreq!==undefined){ quests=JSON.parse(JSON.stringify(DEFAULT_QUESTS)); saveQuests(); renderAll(); buildFog(); openGM(); toast('Default quests restored.'); return; }
+});
+document.addEventListener('change',e=>{ if(e.target.id==='impFile'&&e.target.files[0]){ const r=new FileReader(); r.onload=()=>importData(r.result); r.readAsText(e.target.files[0]); } });
+document.addEventListener('keydown',e=>{ if(e.key==='Escape'){ closeModal(); closeGM(); closeSheet(); } if(e.key==='Enter'&&e.target.id==='pinIn') document.querySelector('[data-pin]').click(); });
+$('#sheetX').onclick=closeSheet;
+$('#btnLoc').onclick=useLocation;
+$('#btnFit').onclick=()=>fitOpen(true);
+$('#gmOpen').onclick=openGM; $('#gmExit').onclick=()=>setGM(false);
+// long-press logo = GM
+(function(){ const lg=$('#logo'); let tm=null;
+  const cancel=()=>{ clearTimeout(tm); lg.classList.remove('pressing'); };
+  lg.addEventListener('pointerdown',()=>{ lg.classList.add('pressing'); tm=setTimeout(()=>{ lg.classList.remove('pressing'); buzz([30,50,30]); if(window.gmMode) openGM(); else setGM(true); },800); });
+  ['pointerup','pointerleave','pointercancel'].forEach(ev=>lg.addEventListener(ev,cancel));
+  lg.addEventListener('contextmenu',e=>e.preventDefault());
+})();
+// title
+$('#startBtn').onclick=()=>{
+  try{ actx=actx||new (window.AudioContext||window.webkitAudioContext)(); actx.resume(); }catch(e){}
+  buzz(20); $('#title').classList.add('gone');
+  setTimeout(()=>{ if(map) map.invalidateSize(); if(!lsGet('mq_welcomed')){ lsSet('mq_welcomed','1'); toast('Tap a blip to open your first mission.',3600); } if(state.pending.length) runPending(); else setTimeout(checkHeist,500); },600);
+};
+
+/* =========================== BOOT =========================== */
+try{ if(sessionStorage.getItem('mq_gm')) { window.gmMode=true; document.body.classList.add('gm'); } }catch(e){}
+initMap();
+renderAll();
+let heistWas=null;
+let cdSig=''; setInterval(()=>{ const sg=quests.filter(isRep).map(q=>{ const c=cooldown(q); return c?c.text:''; }).join('|'); if(cdSig&&sg!==cdSig) renderAll(); cdSig=sg; },60000); cdSig=quests.filter(isRep).map(q=>{ const c=cooldown(q); return c?c.text:''; }).join('|');
+setInterval(()=>{ const q=quests.find(x=>x.heist); if(!q) return; const o=timeOpen(q); if(heistWas===false&&o&&$('#title').classList.contains('gone')) checkHeist(); heistWas=o; },30000);
+window.__mq={checkHeist,openSheet,state:()=>state,quests:()=>quests,rewards:()=>rewards,map:()=>map,complete:completeQuest,checkUnlocks,runPending,setGM,balance,econ:()=>({quests:quests.length,cash:quests.reduce((a,q)=>a+q.cash,0),rp:quests.reduce((a,q)=>a+q.rp,0)})};
+</script>
+</body>
+</html>
