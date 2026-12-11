@@ -19,8 +19,8 @@
    REGIONS     id, name, bounds [[south,west],[north,east]], fog label position,
                `open:true` = unlocked from the start, `unlock.total` = number of
                completed quests (all regions together) that unlocks it.
-               Defaults: r1 Handschuhsheim + r2 Centre open; r3 Rest of Heidelberg at 5
-               done; r4 Walldorf at 9; r5 Mannheim at 13.
+               Defaults: r1 Handschuhsheim + r2 Centre open; r3 Rest of Heidelberg at 4
+               done; r4 Walldorf at 8; r5 Mannheim at 11 (story quests: q_koenigstuhl opens r4, q_flowers opens r5).
                A region ALSO unlocks when any quest with  unlocks:"<regionId>"
                (a "story quest") is completed.
                Thresholds can be edited in Game Master mode (stored in localStorage).
@@ -47,7 +47,10 @@
    type), add/edit/delete perks, edit unlock thresholds, mark vouchers used, reset,
    export/import JSON (quests, thresholds, rewards, progress, vouchers).
 
- localStorage keys: mq_state_v2, mq_quests_v2, mq_cfg_v2, mq_thresholds_v1, mq_rewards_v2, mq_seeded_v3, mq_seeded_v5
+ localStorage keys: mq_state_v2, mq_quests_v2, mq_cfg_v2, mq_thresholds_v1, mq_rewards_v2, mq_seeded_v3, mq_seeded_v5, mq_seeded_v6
+   PHOTO PROOF: optional photos (resized to max 900px, JPEG 0.78) live in IndexedDB, DB "manuQuestsPhotos", store "photos",
+   key = questId + '_' + completion ts. Never in localStorage, never in export JSON. Fails silently if IndexedDB is unavailable;
+   GM UNDO deletes the photo. The Log tab shows the thumbnail (tap = full-screen lightbox).
    (v1 keys mq_state_v1 / mq_quests_v1 are read once and migrated).
 
  Real places (OSM/Nominatim lookups): gym = VeniceBeach Carre, Poststrasse 1-3 (49.40802, 8.69184);
@@ -59,15 +62,22 @@
    on those weekdays by device date; after:"<id>" = "UP NEXT" hint once that quest is done.
    Save migration: new seed quests are merged in by id (mq_seeded_v3 remembers which were added,
    so quests deleted in GM mode do not come back); an old placeholder gym is patched in place.
-   37 quests (33 one-time incl. Christmas Heist + 4 repeatable): 8 Handschuhsheim (incl. Heist), 14 Centre,
-   8 Rest of HD (incl. Soccarena squash + Thermalbad), 3 Walldorf, 4 Mannheim (was 29). Unlock thresholds unchanged (5 / 9 / 13 completed).
-   REPEATABLE QUESTS (4): q_gym + q_russian_class (max 1x per calendar day, local device date), q_russian_hw +
-   q_reading (max 1x per 5 days = 5x24h after the last completion). Quest fields: repeat:{mode:'day'} or
-   repeat:{mode:'days',n:5}; drop:{p:.4,vals:[75,100,150]} = random cash BONUS DROP (gym/class: cash is ONLY the
+   31 quests (27 one-time incl. Christmas Heist + 4 repeatable): 7 Handschuhsheim (incl. Heist + Russian Homework), 10 Centre
+   (3 repeatable: gym, class, reading), 6 Rest of HD, 4 Walldorf, 4 Mannheim. Unlock thresholds 4 / 8 / 11 completed (was 5 / 9 / 13).
+   REPEATABLE QUESTS (4): q_gym + q_reading (max 1x per calendar day, local device date), q_russian_hw (once every 3 days =
+   3x24h after the last completion), q_russian_class (max 2x per ISO week, Mon 00:00 to Sun 23:59:59 device time; capped =
+   cooldown until next Monday, shown as "2/2 this week"). Quest fields: repeat:{mode:'day'} | {mode:'days',n:3} |
+   {mode:'week',n:2}; drop:{p:.4,vals:[75,100,150]} = random cash BONUS DROP (gym/class: cash is ONLY the
    drop, RP + stats always guaranteed, no medal multiplier). History lives in state.repeats[id] =
    [{ts,cash,rp,medal,drop,stats,...}]; state.done[id] keeps the FIRST completion. REGION UNLOCK THRESHOLDS count
    completed quests by id, so a repeatable counts once (its first completion); repeats never add to the count.
    Cash / RP / stats / stat-up toasts / log use every completion.
+   Migration v6 (flag mq_seeded_v6): removes 9 retired quests (q_market, q_famiglia, q_gelato, q_library, q_zoo, q_skama,
+   q_astor, q_capri, q_kunsthalle) from saved lists and their state.done/repeats/active/seen entries, re-patches the stored
+   copies of the 9 edited quests (q_cook, q_russian_hw, q_russian_class, q_reading, q_museum, q_cinema, q_picnic,
+   q_restaurant, q_bruschetta) to the seed, adds the 3 new Walldorf quests by id (q_flowers, q_dinner_val,
+   q_surprise_date; GM-deleted ones do not return) and changes stored thresholds 5/9/13 to 4/8/11 ONLY if they are still
+   exactly the old defaults. Older migrations never re-add removed quests.
    Migration v5 (flag mq_seeded_v5): adds the 8 new quests by id (GM-deleted ones do not return), patches the
    four repeatable quests' stored copies once (repeat flag, new payouts, stats; q_reading objective), and an
    existing state.done entry for them becomes completion #1 (cooldown computed from its stored ts, earned cash/RP
@@ -375,6 +385,20 @@ body.gm #hud{top:calc(var(--sat) + 52px)}body.gm #chips{top:calc(var(--sat) + 11
 .sparkles{position:absolute;inset:0;pointer-events:none;overflow:hidden}
 .sparkles i{position:absolute;width:8px;height:8px;background:#ffd84a;clip-path:polygon(50% 0,62% 38%,100% 50%,62% 62%,50% 100%,38% 62%,0 50%,38% 38%);animation:tw 2.2s ease-in-out infinite;opacity:0}
 @keyframes tw{0%,100%{opacity:0;transform:scale(.3)}50%{opacity:1;transform:scale(1.2) rotate(40deg)}}
+/* ---- photo proof ---- */
+.phbox{margin-top:8px}
+.btn.photo{width:100%;background:transparent;border:1px solid var(--gold);color:var(--gold)}
+.phprev{display:flex;align-items:center;gap:10px;margin-top:8px}
+.phprev[hidden]{display:none}
+.phprev img{width:96px;height:96px;object-fit:cover;border:2px solid #fff;flex:none;background:#000}
+.phprev .btn{flex:none;min-width:0}
+.lph:empty{display:none}
+.lthumb{display:block;margin-top:8px;padding:0;border:2px solid #fff;width:84px;height:84px;background:#000}
+.lthumb img{display:block;width:100%;height:100%;object-fit:cover}
+#lightbox{z-index:3200;background:rgba(0,0,0,.94);display:none;align-items:center;justify-content:center}
+#lightbox.on{display:flex}
+#lightbox img{max-width:96%;max-height:88%;object-fit:contain;border:2px solid #fff}
+#lightbox button{position:absolute;right:8px;top:calc(var(--sat) + 8px);width:48px;height:48px;background:#000;border:1px solid #fff;font:700 18px var(--hd)}
 /* ---- christmas heist ---- */
 .blip.xm{border-color:#fff3c4;background:radial-gradient(circle at 35% 30%,#ffe27a,#e0a000 70%);box-shadow:0 0 0 2px #f6cf3a,0 0 14px 5px rgba(255,208,70,.85),0 2px 4px rgba(0,0,0,.4);animation:xmg 1.8s ease-in-out infinite}
 .blip.xm svg.fl{width:21px;height:21px}
@@ -460,6 +484,7 @@ body.gm #hud{top:calc(var(--sat) + 52px)}body.gm #chips{top:calc(var(--sat) + 11
 <div class="overlay" id="passed"><div class="mpw" id="passedBody"></div></div>
 <div class="overlay" id="opban"><div class="ob" id="opbBody"></div></div>
 <div class="overlay" id="reveal"><div class="rb"><small>NEW AREA UNLOCKED</small><b id="revName"></b><em id="revSub"></em></div></div>
+<div class="overlay" id="lightbox"><button id="lbX" aria-label="Close photo">&#10005;</button><img id="lbImg" alt="Photo proof"></div>
 <div id="statToasts" aria-live="polite"></div>
 <div id="toast" role="status"></div>
 
@@ -489,7 +514,7 @@ body.gm #hud{top:calc(var(--sat) + 52px)}body.gm #chips{top:calc(var(--sat) + 11
 const HOME = {lat:49.4318, lng:8.6835};          // default start: Handschuhsheim (approximate, not a real address)
 const TILE = {url:'https://tile.openstreetmap.org/{z}/{x}/{y}.png',subdomains:'abc',attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'};
 const DEFAULT_PIN = '0729';
-/* Ranks: RP thresholds. 33 one-time quests (heist incl.) = ~3,070 RP and ~$7,410 (silver); the 4 repeatables add a first run of ~300 RP / $400 plus every repeat (gym/class: 50 RP each + 40% x ~$108 avg drop; homework $220/110 RP and reading $180/90 RP every 5 days). Perk shop total $9,700. Christmas Heist adds a fixed $500 + 300 RP (counts toward the cumulative total but not region thresholds in any harmful way). Perk shop total $9,700. */
+/* Ranks: RP thresholds. 27 one-time quests (heist incl.) = ~2,500 RP and ~$6,200 (silver, approx.); the 4 repeatables add a first run of ~300 RP / $400 plus every repeat (gym/class: 50 RP each + 40% x ~$108 avg drop; homework $220/110 RP and reading $180/90 RP every 5 days). Perk shop total $9,700. Christmas Heist adds a fixed $500 + 300 RP (counts toward the cumulative total but not region thresholds in any harmful way). Perk shop total $9,700. */
 const RANKS = [
   {rp:0,   name:'Local'},
   {rp:100, name:'Brezel Rookie'},
@@ -509,9 +534,9 @@ const MEDAL = {bronze:{n:'Bronze',cash:.5,rp:.6,c:'#c98a4b',c2:'#7a4a1c'},silver
 const REGIONS = [
   {id:'r1', name:'Handschuhsheim', open:true,  bounds:[[49.4175,8.655],[49.445,8.74]],  label:[49.43,8.69]},
   {id:'r2', name:'Heidelberg Centre', open:true, bounds:[[49.402,8.68],[49.4175,8.7225]], label:[49.41,8.70]},
-  {id:'r3', name:'Rest of Heidelberg', unlock:{total:5},  bounds:[[49.36,8.60],[49.445,8.80]], holes:['r1','r2'], label:[49.394,8.695]},
-  {id:'r4', name:'Walldorf',  unlock:{total:9},  bounds:[[49.285,8.615],[49.325,8.675]], label:[49.3035,8.6445]},
-  {id:'r5', name:'Mannheim',  unlock:{total:13}, bounds:[[49.43,8.40],[49.56,8.58]],     label:[49.4845,8.47]}
+  {id:'r3', name:'Rest of Heidelberg', unlock:{total:4},  bounds:[[49.36,8.60],[49.445,8.80]], holes:['r1','r2'], label:[49.394,8.695]},
+  {id:'r4', name:'Walldorf',  unlock:{total:8},  bounds:[[49.285,8.615],[49.325,8.675]], label:[49.3035,8.6445]},
+  {id:'r5', name:'Mannheim',  unlock:{total:11}, bounds:[[49.43,8.40],[49.56,8.58]],     label:[49.4845,8.47]}
 ];
 const DETECT_ORDER = ['r1','r2','r4','r5','r3'];
 const HEARTS = ['Val will be proud of you','Val will be so happy you did this','Val will want every detail','Val is cheering for you','Val will brag about this to everyone','Future-you will say thanks (and so will Val)','Val loves it when you take care of you','Val will smile when she hears about it'];
@@ -519,14 +544,12 @@ const NOTES = ['Look at you, taking care of yourself. I love it. xx V','I’m so
 /* Blip categories: color + glyph */
 const CATS = {val:{n:"Val's quest",c:'#4aa3df',g:'V'},gym:{n:'Gym',c:'#e0662b',g:'dumbbell'},book:{n:'Books',c:'#8a63d2',g:'book'},coffee:{n:'Coffee & food',c:'#a9774a',g:'cup'},gelato:{n:'Gelato',c:'#d65c93',g:'cone'},friends:{n:'Friends & family',c:'#2fae74',g:'people'},side:{n:'Side quest',c:'#8fbf3a',g:'?'},story:{n:'Story quest',c:'#f2b705',g:'star'},xmas:{n:'Christmas Heist',c:'#d99a00',g:'xmas'},squash:{n:'Squash',c:'#d6382f',g:'racket'},spa:{n:'Spa & Thermal',c:'#2a9fa8',g:'drop'},night:{n:'Live night',c:'#9b4fd0',g:'music'}};
 /* Per-quest economy + blip + stat boosts (applied to the seed below). [cash, cat, stats] */
-const QMETA = {
-  q_market:[100,'side',{chl:1,sta:1}], q_heiligenberg:[380,'val',{sta:2,str:1}], q_philosophenweg:[200,'val',{sta:1,chl:1}], q_famiglia:[150,'story',{soc:2,chl:1}],
-  q_gym:[0,'gym',{sta:1,str:1}], q_gelato:[180,'gelato',{chl:2}], q_reading:[180,'book',{int:1,chl:1}], q_library:[150,'book',{int:2}],
+const QMETA = { q_heiligenberg:[380,'val',{sta:2,str:1}], q_philosophenweg:[200,'val',{sta:1,chl:1}],
+  q_gym:[0,'gym',{sta:1,str:1}], q_reading:[180,'book',{int:1,chl:1}],
   q_friends:[300,'friends',{soc:3,chl:1}], q_museum:[180,'side',{int:2}], q_cinema:[200,'side',{chl:1,int:1}], q_sunset:[180,'val',{chl:1,sta:1}],
-  q_picnic:[200,'val',{chl:2,soc:1}], q_restaurant:[250,'coffee',{soc:1,chl:1}],
-  q_botanic:[200,'side',{int:1,sta:1}], q_zoo:[250,'side',{sta:1,chl:1}], q_skama:[180,'gelato',{chl:2}], q_koenigstuhl:[380,'story',{sta:2,str:1}],
-  q_astor:[230,'story',{int:2}], q_baehr:[150,'coffee',{chl:1,int:1}], q_capri:[150,'gelato',{chl:2}],
-  q_wasserturm:[200,'val',{sta:1,int:1}], q_luisenpark:[250,'val',{sta:1,chl:1}], q_kunsthalle:[250,'side',{int:2}], q_planken:[180,'coffee',{chl:1,soc:1}],
+  q_picnic:[80,'val',{chl:2,soc:1}], q_restaurant:[250,'coffee',{soc:1,chl:1}],
+  q_botanic:[200,'side',{int:1,sta:1}], q_koenigstuhl:[380,'story',{sta:2,str:1}], q_baehr:[150,'coffee',{chl:1,int:1}], q_flowers:[250,'val',{soc:2,chl:1}], q_dinner_val:[300,'val',{chl:1,soc:1,int:1}], q_surprise_date:[250,'val',{soc:1,chl:2}],
+  q_wasserturm:[200,'val',{sta:1,int:1}], q_luisenpark:[250,'val',{sta:1,chl:1}], q_planken:[180,'coffee',{chl:1,soc:1}],
   q_heist:[500,'xmas',{int:2,soc:1}], q_bruschetta:[300,'coffee',{soc:1,chl:2}], q_russian_hw:[220,'book',{int:2}], q_russian_class:[0,'book',{int:1}],
   q_squash:[320,'squash',{sta:2,str:1}], q_cook:[200,'coffee',{chl:1,int:1}], q_detox:[150,'book',{chl:2}], q_oldfriend:[200,'friends',{soc:2}],
   q_morning:[200,'coffee',{sta:1,chl:1}], q_newcafe:[150,'coffee',{chl:1,soc:1}], q_thermal:[250,'spa',{chl:2,sta:1}], q_livenight:[250,'night',{soc:1,int:1}]
@@ -553,18 +576,14 @@ const OLD_SEED = {rw_movie:['Movie pick, no veto',150],rw_dinner:['Homemade favo
 const DROP = {p:.4, vals:[75,100,150]};   // random cash bonus drop for gym / class
 const DEFAULT_QUESTS = [
  // ---- Handschuhsheim ----
- {id:'q_market', title:'Market Morning', region:'r1', place:'Wochenmarkt Handschuhsheim (Tiefburg)', lat:49.4279, lng:8.68627, xp:40,
-  objective:'Wander the Tiefburg market and buy something delicious just because it looks good. Check the market days first.', reward:'Treat yourself: a Brezel and the best fruit you can find', heart:'Val will be so happy you did this', note:'Fresh stuff, slow morning. Perfect start, Manu.'},
  {id:'q_heiligenberg', title:'Climb the Holy Mountain', region:'r1', place:'Thingstätte, Heiligenberg', lat:49.42327, lng:8.70626, xp:150,
   objective:'Hike up the Heiligenberg to the Thingstätte amphitheatre. Sit at the top for ten minutes. No phone, only forest.', reward:'Treat yourself: a cold drink on the way down', heart:'Val will be proud of you', note:'You climbed a whole mountain. A small one. But still!'},
  {id:'q_philosophenweg', title:'Walk Like a Philosopher', region:'r1', place:'Philosophenweg', lat:49.42082, lng:8.71953, xp:80,
   objective:'Stroll the Philosophenweg at golden hour and think about one thing you are looking forward to.', reward:'Treat yourself: a gelato on the way home', heart:'Val will want every detail', note:'Best view in town. Send me a photo next time!'},
- {id:'q_famiglia', title:'Call la Famiglia', region:'r1', place:'Handschuhsheimer Feld (a quiet bench)', lat:49.42585, lng:8.67683, xp:60, unlocks:'r3',
-  objective:'Take a walk through the fields and call your family in Italy. Talk for at least 20 minutes. Story quest: this one opens up the rest of Heidelberg.', reward:'Treat yourself: an espresso, obviously', heart:'Val will be so happy you did this', note:'Say ciao to everyone from me. Famiglia first. V'},
  {id:'q_heist', title:'THE CHRISTMAS HEIST', region:'r1', place:'Handschuhsheim (home base)', lat:49.4326, lng:8.6851, xp:300, heist:true, fixedGold:true, unlockDate:'2026-12-18',
   objective:'Your final pre-Naples operation. Follow Val’s clues to track down your real Christmas presents.', heart:'Val has hidden something special for you', note:'Your real Christmas gifts!'},
  {id:'q_cook', title:'Cook Something New', region:'r1', place:'Your kitchen, Handschuhsheim (home)', lat:49.4305, lng:8.6815, xp:80,
-  objective:'Cook a brand new dish you have never made before. Or ask Val to teach you one of her Italian recipes and cook it together.', reward:'Treat yourself: eat it slowly, with a glass of something nice', heart:'Val will want a taste (and the recipe)', note:'A new dish and a happy kitchen. Chef Manu! V'},
+  objective:'Cook a brand new dish you have never made before — or teach Val one of your Italian recipes and cook it together.', reward:'Treat yourself: eat it slowly, with a glass of something nice', heart:'Val will want a taste (and the recipe)', note:'A new dish and a happy kitchen. Chef Manu! V'},
  {id:'q_detox', title:'Digital Detox Evening', region:'r1', place:'Your favourite corner at home, Handschuhsheim', lat:49.4338, lng:8.6808, xp:60,
   objective:'Two hours in the evening, completely phone-free. Read a book, take a walk or play a board game. The phone sleeps in another room.', heart:'Val loves it when you take care of you', note:'Two quiet hours just for you. Beautiful. V'},
  {id:'q_oldfriend', title:'Text an Old Friend', region:'r1', place:'Anywhere you can send a message (or meet in person)', lat:49.4345, lng:8.6868, xp:80,
@@ -572,27 +591,23 @@ const DEFAULT_QUESTS = [
  // ---- Heidelberg centre ----
  {id:'q_gym', title:'Iron & Glory', region:'r2', place:'VeniceBeach Carré, Poststraße (Bismarckplatz)', lat:49.408021, lng:8.691842, xp:50, repeat:{mode:'day'}, drop:DROP,
   objective:'Full gym session. Warm up, lift heavy, stretch. Leave nothing in the tank. Come back every day you feel like it: stats and RP are guaranteed, and the cash is a lucky bonus drop.', reward:'You’ve earned a long shower and a good dinner', heart:'Val will be proud of you', note:'Strong Manu. Now go stretch! V'},
- {id:'q_russian_hw', title:'Russian Homework', region:'r2', place:'Zeki’s Unicafé, Grabengasse (or any cosy café, or home)', lat:49.411317, lng:8.705628, xp:110, repeat:{mode:'days',n:5},
+ {id:'q_russian_hw', title:'Russian Homework', region:'r1', place:'Home / near Johann-Fischer-Straße, Handschuhsheim', lat:49.4312931, lng:8.6834402, xp:110, repeat:{mode:'days',n:3},
   objective:'Do your Russian homework. A weekend before class works perfectly. Pick a café or your sofa, put the phone away and finish every exercise. Say the new words out loud.', reward:'Treat yourself: a coffee while you study', heart:'Val is so proud of her Russian speaker', note:'Хорошо, Manu! Every word counts. V'},
- {id:'q_russian_class', title:'Russian Class', region:'r2', place:'Zentrales Sprachlabor, Plöck (Uni Heidelberg)', lat:49.4095052, lng:8.7016437, xp:50, days:[1,3], after:'q_russian_hw', repeat:{mode:'day'}, drop:DROP,
-  objective:'Go to your Russian course at Heidelberg University on the Plöck. Course days are Monday and Wednesday, but it counts on any day you go. Bring your homework and your best accent.', heart:'Val loves that you are learning her language', note:'Молодец! Now say something to me in Russian tonight. V'},
- {id:'q_gelato', title:'The Great Gelato Trial', region:'r2', place:'Eis Cafe Punto, Hauptstraße', lat:49.41158, lng:8.70504, xp:70,
-  objective:'You are the only qualified judge in Heidelberg. Taste a cone, give it a score out of 10 and write the verdict in your head.', reward:'Treat yourself: that cone is the reward', heart:'Val will want a full written review', note:'Italian expert opinion required. I trust the judge. V'},
- {id:'q_reading', title:'One Hour, One Book', region:'r2', place:'Café Knösel, Haspelgasse', lat:49.41236, lng:8.70903, xp:90, repeat:{mode:'days',n:5},
-  objective:'Read for 30 to 60 minutes, anywhere you like (Café Knösel is the classic spot). Order something warm, phone face down. The cake is optional but encouraged.', reward:'Treat yourself: the cake', heart:'Val loves it when you take care of you', note:'A whole hour for you and a book. Love that. V'},
- {id:'q_library', title:'Temple of Books', region:'r2', place:'Universitätsbibliothek, Plöck', lat:49.40997, lng:8.70552, xp:60,
-  objective:'Walk into the Universitätsbibliothek like the English Studies master you are. Find a seat, browse a shelf you never visited and borrow or read something.', heart:'Val will be so happy you did this', note:'Your old kingdom. Wander it with pride. V'},
+ {id:'q_russian_class', title:'Russian Class', region:'r2', place:'Zentrales Sprachlabor, Plöck (Uni Heidelberg)', lat:49.4095052, lng:8.7016437, xp:50, days:[1,3], after:'q_russian_hw', repeat:{mode:'week',n:2}, drop:DROP,
+  objective:'Go to your Russian course at Heidelberg University on the Plöck. Course days are Monday and Wednesday. Bring your homework and your best accent.', heart:'Val loves that you are learning her language', note:'Молодец! Now say something to me in Russian tonight. V'},
+ {id:'q_reading', title:'One Hour, One Book', region:'r2', place:'Universitätsbibliothek, Plöck (the pin; read anywhere you like)', lat:49.40997, lng:8.70552, xp:90, repeat:{mode:'day'},
+  objective:'Read for 30 to 60 minutes, anywhere you like: at home, in a café or in the park (the map pin just sits on the University Library). Phone face down. Something warm to drink is optional but encouraged.', reward:'Treat yourself: something warm to drink', heart:'Val loves it when you take care of you', note:'A whole hour for you and a book. Love that. V'},
  {id:'q_friends', title:'Night Out with the Crew', region:'r2', place:'Kulturbrauerei Heidelberg, Leyergasse', lat:49.41314, lng:8.71337, xp:120,
   objective:'Gather your friends and have a proper evening out with good food, a good drink and loud laughs.', reward:'Treat yourself: dessert, no questions', heart:'Val will brag about this to everyone', note:'Friends are the best medicine. Have fun, text me a pic. V'},
  {id:'q_museum', title:'Old Things, New Eyes', region:'r2', place:'Kurpfälzisches Museum, Hauptstraße', lat:49.41136, lng:8.70290, xp:70,
-  objective:'Spend an hour in the Kurpfälzisches Museum. Pick your favourite object and tell Val why.', heart:'Val will want to hear your favourite piece', note:'I want to know your favourite piece. V'},
- {id:'q_cinema', title:'Movie Night, Solo or Squad', region:'r2', place:'Gloria & Gloriette Kino, Hauptstraße', lat:49.41167, lng:8.70731, xp:80,
+  objective:'Take a cultural trip to any museum you feel like visiting (Heidelberg or beyond). Pick your favourite piece and tell Val why.', heart:'Val will want to hear your favourite piece', note:'I want to know your favourite piece. V'},
+ {id:'q_cinema', title:'Movie Night', region:'r2', place:'Gloria & Gloriette Kino, Hauptstraße', lat:49.41167, lng:8.70731, xp:80,
   objective:'Catch a film at the cinema. Pick the one that looks the most interesting, not the safest.', reward:'Treat yourself: the big popcorn', heart:'Val is cheering for you', note:'Big screen, big snacks. Tell me what you watched. V'},
  {id:'q_sunset', title:'Golden Hour at the Castle', region:'r2', place:'Heidelberger Schloss terrace', lat:49.40933, lng:8.71393, xp:70,
   objective:'Go up to the castle terrace for sunset. Then wander back across the Alte Brücke and say hi to the bridge monkey.', reward:'Treat yourself: a long walk home by the river', heart:'Val will be so happy you did this', note:'The most romantic view in town. Even if I’m not there. V'},
- {id:'q_picnic', title:'Neckar Lawn Day', region:'r2', place:'Neckarwiese', lat:49.41318, lng:8.69415, xp:80,
+ {id:'q_picnic', title:'Neckar Lawn Day', region:'r2', place:'Neckarwiese', lat:49.41318, lng:8.69415, xp:40,
   objective:'Take a blanket (or a jacket) to the Neckarwiese. Sit, chill, people-watch. Bring a friend if you feel like it.', reward:'Treat yourself: a drink and snacks by the water', heart:'Future-you will say thanks (and so will Val)', note:'Doing nothing is an achievement. V'},
- {id:'q_restaurant', title:'Try a New Table', region:'r2', place:'Untere Straße, Altstadt (pick any place)', lat:49.41285, lng:8.70785, xp:100,
+ {id:'q_restaurant', title:'Try a New Table', region:'r5', place:'Quadrate / Jungbusch, Mannheim (pick any place)', lat:49.4893, lng:8.4673, xp:100,
   objective:'Pick a restaurant you have never tried, sit down and order the thing you are curious about. Then rate it out of ten.', reward:'Treat yourself: dessert comes first', heart:'Val will want a full review', note:'Surprise yourself. Tell me your score. V'},
  {id:'q_morning', title:'Morning Person Challenge', region:'r2', place:'Old Town, Anlage promenade (any café or park path)', lat:49.4068, lng:8.6975, xp:80,
   objective:'Be out of the house for coffee or a walk before 10:00 on a weekend morning. Early light, quiet streets, hot cup in hand.', reward:'Treat yourself: a proper breakfast afterwards', heart:'Val is cheering for you', note:'Early bird Manu! Who are you and where is the real one? V'},
@@ -601,10 +616,6 @@ const DEFAULT_QUESTS = [
  // ---- Rest of Heidelberg ----
  {id:'q_botanic', title:'Jungle Break', region:'r3', place:'Botanischer Garten, Neuenheimer Feld', lat:49.4149, lng:8.66841, xp:80,
   objective:'Walk through the greenhouses and the garden. Find the strangest plant and name it after a friend.', heart:'Val will smile when she hears about it', note:'Plant lover Manu. Cute. V'},
- {id:'q_zoo', title:'Zoo Day Like a Kid', region:'r3', place:'Zoo Heidelberg', lat:49.41426, lng:8.66245, xp:100,
-  objective:'Go to the zoo. Pick your spirit animal and visit it twice.', reward:'Treat yourself: an ice cream for the road', heart:'Val will be so happy you did this', note:'Your spirit animal tells a lot. V'},
- {id:'q_skama', title:'Gelato Rematch', region:'r3', place:'Skama Bros. Gelateria Italiana, Bahnstadt', lat:49.40172, lng:8.66979, xp:70,
-  objective:'A second contender for best gelato. Judge it by Italian standards and compare with your first verdict.', reward:'Treat yourself: a double scoop', heart:'Val will want the final ranking', note:'The ranking must be fair. Judge! V'},
  {id:'q_koenigstuhl', title:'King of the Mountain', region:'r3', place:'Königstuhl summit (Fernsehturm)', lat:49.40372, lng:8.72843, xp:150, unlocks:'r4',
   objective:'Ride the Bergbahn up (or hike!) to the Königstuhl and enjoy the view over the Rhine plain. Story quest: this one opens Walldorf.', reward:'Treat yourself: hot chocolate or a beer up there', heart:'Val will be proud of you', note:'King of the mountain! And a perfect story quest. V'},
  {id:'q_squash', title:'Squash Showdown with Val', region:'r3', place:'Soccarena Heidelberg, Harbigweg 8 (Kirchheim)', lat:49.3934812, lng:8.6705667, xp:150, feat:true, venue:'Soccarena Heidelberg',
@@ -613,28 +624,28 @@ const DEFAULT_QUESTS = [
   objective:'Pick a neighbourhood you have not explored yet (Weststadt, Neuenheim, Bahnstadt) and sit in a café you have never tried. Order whatever the barista recommends.', reward:'Treat yourself: whatever the barista recommends', heart:'Val will smile when she hears about it', note:'New corner of town, new favourite spot maybe? V'},
  {id:'q_thermal', title:'Thermalbad / Sauna Reset', region:'r3', place:'Thermalbad Heidelberg, Vangerowstraße 4 (Iqbal-Ufer, Bergheim)', lat:49.4092858, lng:8.6798936, xp:100,
   objective:'Unwind after a long week: warm thermal water, a sauna round or two, a nap on the lounger. Let your shoulders drop all the way down.', reward:'Treat yourself: something warm to drink afterwards', heart:'Val loves it when you take care of you', note:'Total reset. You earned every minute of it. V'},
- {id:'q_bruschetta', title:'Pasquale’s Verdict', region:'r3', place:'La Bruschetta da Pasquale, Plöck 56', lat:49.409426, lng:8.703782, xp:120, feat:true,
-  objective:'Sit down at La Bruschetta da Pasquale and order like a true Italian: a bruschetta to start, then a pasta or a pizza that makes you homesick in the best way. Judge it the way only you can. Is it really Italian? Give Pasquale’s verdict out of ten.', reward:'Treat yourself: a tiramisù and an espresso to close the case', heart:'Val will want every detail of the verdict', note:'The Italian expert has spoken. Ciao ciao, Manu! V'},
+ {id:'q_bruschetta', title:'Vespas & Housing with Pasquale', region:'r3', place:'La Bruschetta da Pasquale, Plöck 56', lat:49.409426, lng:8.703782, xp:120, feat:true,
+  objective:'Drop by La Bruschetta da Pasquale to catch up with Pasquale. Grab an espresso or a bite and talk life, housing, and Vespas.', reward:'Treat yourself: a tiramisù and an espresso to close the catch-up', heart:'Val will want every detail of the chat', note:'Say hi to Pasquale from me! Did you solve the housing market yet? V'},
  // ---- Walldorf ----
- {id:'q_astor', title:'Walldorf Time Travel', region:'r4', place:'Astorhaus Walldorf', lat:49.30436, lng:8.64988, xp:90, unlocks:'r5',
-  objective:'Visit the Astorhaus and learn about the Walldorf boy who became America’s first millionaire. Story quest: this one opens Mannheim.', heart:'Val will be so happy you did this', note:'A Walldorf story for you. V'},
+ {id:'q_flowers', title:'Surprise Flowers for Val', region:'r4', place:'Hauptstraße / Drehscheibe, Walldorf (any flower shop)', lat:49.30302, lng:8.64311, xp:100, unlocks:'r5',
+  objective:'Pick up a bouquet of flowers for Val on a completely ordinary day, no special occasion needed. Bonus points if you hide them until she walks in. Story quest: this one opens Mannheim.', reward:'Treat yourself: the smile on her face is the prize', heart:'Val is going to melt (and put them on the table, front and centre)', note:'Flowers on a random day?! You really know how to make me smile. Love you. V'},
  {id:'q_baehr', title:'Café Hour in Walldorf', region:'r4', place:'Café Bähr, Hauptstraße', lat:49.30303, lng:8.64202, xp:60,
   objective:'Read, write or daydream in a Walldorf café for an hour.', reward:'Treat yourself: whatever cake looks best', heart:'Val loves it when you take care of you', note:'New town, new coffee. V'},
- {id:'q_capri', title:'Gelato Verdict, Walldorf Edition', region:'r4', place:'Capri Lounge Eiscafé, Hauptstraße', lat:49.30265, lng:8.64170, xp:60,
-  objective:'Taste-test the local ice cream. Give an honest score.', heart:'Val will want a score', note:'Hard-working judge. V'},
+ {id:'q_dinner_val', title:'Chef Manu: Dinner for Val', region:'r4', place:'Walldorf (home kitchen)', lat:49.30189, lng:8.63813, xp:120,
+  objective:'Plan and cook a cosy dinner for Val from scratch — pick the dish, set the table, pour something nice, and let her do zero dishes.', reward:'Treat yourself: the leftovers, obviously', heart:'Val will happily eat everything on the plate', note:'You cooked, you set the table AND I do no dishes? Best evening. Thank you, chef. V'},
+ {id:'q_surprise_date', title:'Little Surprise Date for Val', region:'r4', place:'Walldorf (surprise spot of your choice)', lat:49.30460, lng:8.64650, xp:100,
+  objective:'Plan a small surprise just to make Val smile: a cute coffee stop, a spontaneous walk, a sweet treat, or a tiny mystery outing she doesn’t have to plan.', heart:'Val will glow all day', note:'You planned a surprise just for me. My heart is full. V'},
  // ---- Mannheim ----
  {id:'q_wasserturm', title:'Tower of Power', region:'r5', place:'Wasserturm, Friedrichsplatz', lat:49.48403, lng:8.47558, xp:80,
   objective:'Visit the Wasserturm and sit by the fountains in the Friedrichsplatz. Enjoy the Mannheim vibe.', heart:'Val will be so happy you did this', note:'Mannheim, welcome. V'},
  {id:'q_luisenpark', title:'Luisenpark Escape', region:'r5', place:'Luisenpark', lat:49.48648, lng:8.49225, xp:100,
   objective:'Spend a few hours in the Luisenpark. Walk, sit by the lake and find the place you love the most.', reward:'Treat yourself: a picnic on the grass', heart:'Val will smile when she hears about it', note:'The prettiest park around. V'},
- {id:'q_kunsthalle', title:'Art Attack', region:'r5', place:'Kunsthalle Mannheim, Friedrichsplatz', lat:49.4826, lng:8.47542, xp:100,
-  objective:'Visit the Kunsthalle. Pick a work you do not understand and decide what it means.', heart:'Val will want your interpretation', note:'Tell me your interpretation. V'},
  {id:'q_planken', title:'Planken Coffee Break', region:'r5', place:'Café Planken, Planken O5', lat:49.48577, lng:8.47096, xp:70,
   objective:'Grab a coffee on the Planken and watch the city go by.', reward:'Treat yourself: the nicest pastry', heart:'Val is cheering for you', note:'You made it all the way to Mannheim. V'}
 ];
 
 /* =========================== STORAGE / STATE =========================== */
-const K = {state:'mq_state_v2', quests:'mq_quests_v2', cfg:'mq_cfg_v2', thr:'mq_thresholds_v1', rewards:'mq_rewards_v2', oldState:'mq_state_v1', oldQuests:'mq_quests_v1', seeded:'mq_seeded_v3', seeded5:'mq_seeded_v5'};
+const K = {state:'mq_state_v2', quests:'mq_quests_v2', cfg:'mq_cfg_v2', thr:'mq_thresholds_v1', rewards:'mq_rewards_v2', oldState:'mq_state_v1', oldQuests:'mq_quests_v1', seeded:'mq_seeded_v3', seeded5:'mq_seeded_v5', seeded6:'mq_seeded_v6'};
 const mem = {};
 function lsGet(k){ try{ return localStorage.getItem(k); }catch(e){ return mem[k]||null; } }
 function lsSet(k,v){ try{ localStorage.setItem(k,v); }catch(e){ mem[k]=v; } }
@@ -691,6 +702,28 @@ function seedV5(list,seeded){
   V5_NEW.forEach(id=>{ if(seeded.includes(id)) return; seeded.push(id); if(!list.some(q=>q.id===id)){ const d=DEFAULT_QUESTS.find(q=>q.id===id); if(d) list.push(cp(d)); } });
   return list;
 }
+/* v6 seed (flag mq_seeded_v6): removes 9 retired quests, patches edited quests to the new seed, adds 3 Walldorf quests,
+   lowers region thresholds 5/9/13 -> 4/8/11 only if they are still the old defaults. Runs once per phone. */
+const V6_REMOVED=['q_market','q_famiglia','q_gelato','q_library','q_zoo','q_skama','q_astor','q_capri','q_kunsthalle'];
+const V6_NEW=['q_flowers','q_dinner_val','q_surprise_date'];
+const V6_PATCH=['q_cook','q_russian_hw','q_russian_class','q_reading','q_museum','q_cinema','q_picnic','q_restaurant','q_bruschetta'];
+const V6_FIELDS=['title','objective','place','lat','lng','region','repeat','rp','cash','note','reward','heart','unlocks','stats','cat','days','after','drop','feat'];
+function seedV6(list,seeded){
+  const cp=o=>JSON.parse(JSON.stringify(o));
+  if(!seeded.includes('patch_v6')){
+    seeded.push('patch_v6');
+    list=list.filter(q=>!V6_REMOVED.includes(q.id));
+    V6_PATCH.forEach(id=>{ const t=list.find(q=>q.id===id), d=DEFAULT_QUESTS.find(q=>q.id===id); if(!t||!d) return;
+      V6_FIELDS.forEach(k=>{ if(d[k]!==undefined) t[k]=cp(d[k]); else delete t[k]; }); });
+    /* drop saved progress entries of removed quests (totals are derived from state, so they stay consistent) */
+    try{ const st=jget(K.state,null);
+      if(st && typeof st==='object'){ ['done','repeats','active','seen'].forEach(f=>{ if(st[f]&&typeof st[f]==='object') V6_REMOVED.forEach(id=>{ delete st[f][id]; }); }); jset(K.state,st); } }catch(e){}
+    const th=jget(K.thr,null);
+    if(th && th.r3===5 && th.r4===9 && th.r5===13) jset(K.thr,{r3:4,r4:8,r5:11});
+  }
+  V6_NEW.forEach(id=>{ if(seeded.includes(id)) return; seeded.push(id); if(!list.some(q=>q.id===id)){ const d=DEFAULT_QUESTS.find(q=>q.id===id); if(d) list.push(cp(d)); } });
+  return list;
+}
 DEFAULT_QUESTS.forEach((q,i)=>{ DEFAULT_QUESTS[i]=normQuest(q); });
 let quests = jget(K.quests,null);
 if(!Array.isArray(quests)||!quests.length) quests = jget(K.oldQuests,null);       // migrate v1
@@ -699,12 +732,13 @@ if(!Array.isArray(quests)||!quests.length) quests = JSON.parse(JSON.stringify(DE
 (function(){
   const NEW_IDS=['q_bruschetta','q_russian_hw','q_russian_class','q_heist'];
   const seeded=jget(K.seeded,[]);
-  NEW_IDS.forEach(id=>{ if(seeded.includes(id)) return; seeded.push(id); if(!quests.some(q=>q.id===id)){ const d=DEFAULT_QUESTS.find(q=>q.id===id); if(d) quests.push(JSON.parse(JSON.stringify(d))); } });
+  NEW_IDS.filter(id=>!V6_REMOVED.includes(id)).forEach(id=>{ if(seeded.includes(id)) return; seeded.push(id); if(!quests.some(q=>q.id===id)){ const d=DEFAULT_QUESTS.find(q=>q.id===id); if(d) quests.push(JSON.parse(JSON.stringify(d))); } });
   jset(K.seeded,seeded);
   const g=quests.find(q=>q.id==='q_gym'), gd=DEFAULT_QUESTS.find(q=>q.id==='q_gym');
   if(g && /PLACEHOLDER/i.test(g.place||'')) Object.assign(g,{place:gd.place,lat:gd.lat,lng:gd.lng});
 })();
 { const s5=jget(K.seeded5,[]); seedV5(quests,s5); jset(K.seeded5,s5); }
+{ const s6=jget(K.seeded6,[]); quests=seedV6(quests,s6); jset(K.seeded6,s6); }
 quests = quests.map(normQuest); jset(K.quests,quests);
 let state = normState(jget(K.state,null)||jget(K.oldState,{}), quests); jset(K.state,state);
 let cfg   = Object.assign({units:'km', sound:false, pin:DEFAULT_PIN, loc:null}, jget(K.cfg,{}));
@@ -754,11 +788,16 @@ function repList(id){ return (state.repeats&&state.repeats[id])||[]; }
 function repCount(id){ const r=repList(id); return r.length||(state.done[id]?1:0); }
 function lastTs(id){ const r=repList(id); if(r.length) return r[r.length-1].ts; return state.done[id]?state.done[id].ts:0; }
 function dayKey(ts){ const d=new Date(ts); return d.getFullYear()+'-'+d.getMonth()+'-'+d.getDate(); }
-function repRule(q){ return q.repeat.mode==='day' ? 'once per day' : 'once every '+(q.repeat.n||5)+' days'; }
+function repRule(q){ return q.repeat.mode==='day' ? 'once per day' : q.repeat.mode==='week' ? 'max '+(q.repeat.n||2)+'× per week' : 'once every '+(q.repeat.n||5)+' days'; }
+/* ISO week (Mon 00:00 to Sun 23:59:59, device local time) */
+function weekStart(ts){ const d=new Date(ts); d.setHours(0,0,0,0); d.setDate(d.getDate()-((d.getDay()+6)%7)); return d.getTime(); }
+function weekCount(id){ const ws=weekStart(Date.now()); let r=repList(id); if(!r.length&&state.done[id]) r=[state.done[id]]; return r.filter(e=>e.ts>=ws).length; }
+function repProg(q){ return q.repeat&&q.repeat.mode==='week' ? weekCount(q.id)+'/'+(q.repeat.n||2)+' this week' : ''; }
 /* null = available now; otherwise {short, text} */
 function cooldown(q){
   if(!isRep(q)) return null;
   const lt=lastTs(q.id); if(!lt) return null; const now=Date.now();
+  if(q.repeat.mode==='week'){ const n=q.repeat.n||2; if(weekCount(q.id)<n) return null; return {short:n+'/'+n+' this week',text:n+'/'+n+' this week · available again Monday'}; }
   if(q.repeat.mode==='day'){ return dayKey(lt)===dayKey(now) ? {short:'TMRW',text:'available tomorrow'} : null; }
   const until=lt+(q.repeat.n||5)*DAY_MS; if(now>=until) return null;
   const rem=until-now;
@@ -988,7 +1027,7 @@ function cardHtml(q,opt){
   }
   const gm='<div class="btns gmonly"><button class="btn sec sm press" data-edit="'+q.id+'">EDIT</button><button class="btn warn sm press" data-del="'+q.id+'">DELETE</button></div>';
   const n=rep?repCount(q.id):0, last=rep&&n?allDone().filter(e=>e.id===q.id).sort((a,b)=>b.ts-a.ts)[0]:null;
-  const repBox = rep ? '<div class="repbox"><b>'+(n?'Completed '+n+'&times;':'Not completed yet')+'</b><span>'+repRule(q)+'</span><em class="'+(cd?'cd':'ok')+'">'+(cd?'Cooldown: '+esc(cd.text):'Available now')+'</em></div>'
+  const repBox = rep ? '<div class="repbox"><b>'+(n?'Completed '+n+'&times;':'Not completed yet')+'</b><span>'+repRule(q)+(repProg(q)?' · '+repProg(q):'')+'</span><em class="'+(cd?'cd':'ok')+'">'+(cd?'Cooldown: '+esc(cd.text):'Available now')+'</em></div>'
     +(last?'<div class="medalrow">'+medalSvg(last.medal,24)+'<span>Last run: '+new Date(last.ts).toLocaleDateString('en-GB',{day:'numeric',month:'short'})+' · '+(last.drop===true?'bonus drop '+money(last.cash):last.drop===false?'stats &amp; RP':money(last.cash))+' · '+last.rp+' RP</span></div>':'') : '';
   const tip = (!done && !cd && !opt.list) ? '<p class="tip">'+(near?'Looks like you’re at the place. Go for it!':'It counts whenever you say so. Val trusts you.')+' <a style="color:#bbb" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&travelmode=walking&destination='+q.lat+','+q.lng+'">Open in Maps</a></p>' : '';
   return '<article class="mc pl'+((q.feat||q.heist)&&!done?' feat':'')+(q.heist&&!done?' xm':'')+'"><div class="mchd">MISSION '+tag+feat+nextTag+dayTag+story+(near&&!done?'<span class="tg o">YOU’RE HERE</span>':'')+'<span class="sp"></span>'+(done?'':'<span class="pill">'+distTo(q)+'</span>')+'</div><div class="mcb">'
@@ -1101,8 +1140,8 @@ function renderLog(){
   let h='<h1 class="page">Mission log</h1><p class="sub">Everything you did for yourself. Val is keeping count.</p>'
    +'<div class="tri"><div><b>'+ids.length+'</b><span>Completions</span></div><div><b style="color:var(--green);font-size:19px;line-height:27px">'+money(earned())+'</b><span>Earned</span></div><div><b style="color:var(--blue)">'+totalRp()+'</b><span>Total RP</span></div></div><div style="height:12px"></div>';
   if(!ids.length) h+='<div class="empty">Nothing here yet.<br>Pick a blip on the map and go do something nice for yourself.</div>';
-  else h+='<div class="stack">'+ids.map(d=>{ const id=d.id; return '<div class="entry"><div style="flex:none">'+medalSvg(d.medal,32)+'</div><div class="tx"><h4>'+esc(d.title||id)+'</h4><div class="d">'+new Date(d.ts).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'})+' · '+esc(d.place||'')+'</div>'+(d.note?'<p>&ldquo;'+esc(d.note)+'&rdquo;</p>':'')+(d.proof?'<div class="d" style="color:var(--gold)">Note / photo proof: '+esc(d.proof)+'</div>':'')+'<div class="btns gmonly" style="margin-top:8px"><button class="btn warn sm press" data-undo="'+esc(id)+'" data-uts="'+d.ts+'">UNDO</button></div></div><div class="am">'+(d.drop===false?'<span class="money" style="font-size:11px;font-family:var(--hd);letter-spacing:.06em;color:#bbb">STATS &amp; RP</span>':'<span class="money">+'+money(d.cash)+'</span>')+(d.drop===true?'<small style="color:var(--gold);display:block">BONUS DROP</small>':'')+'<small>+'+d.rp+' RP</small></div></div>'; }).join('')+'</div>';
-  $('#logBody').innerHTML=h;
+  else h+='<div class="stack">'+ids.map(d=>{ const id=d.id; return '<div class="entry"><div style="flex:none">'+medalSvg(d.medal,32)+'</div><div class="tx"><h4>'+esc(d.title||id)+'</h4><div class="d">'+new Date(d.ts).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'})+' · '+esc(d.place||'')+'</div>'+(d.note?'<p>&ldquo;'+esc(d.note)+'&rdquo;</p>':'')+(d.proof?'<div class="d" style="color:var(--gold)">Note / photo proof: '+esc(d.proof)+'</div>':'')+'<div class="lph" data-phk="'+esc(id+'_'+d.ts)+'"></div>'+'<div class="btns gmonly" style="margin-top:8px"><button class="btn warn sm press" data-undo="'+esc(id)+'" data-uts="'+d.ts+'">UNDO</button></div></div><div class="am">'+(d.drop===false?'<span class="money" style="font-size:11px;font-family:var(--hd);letter-spacing:.06em;color:#bbb">STATS &amp; RP</span>':'<span class="money">+'+money(d.cash)+'</span>')+(d.drop===true?'<small style="color:var(--gold);display:block">BONUS DROP</small>':'')+'<small>+'+d.rp+' RP</small></div></div>'; }).join('')+'</div>';
+  $('#logBody').innerHTML=h; phFillLog();
 }
 function renderSettings(){
   const gm=window.gmMode;
@@ -1130,6 +1169,46 @@ function renderAll(){
 }
 
 /* =========================== GAME FLOW =========================== */
+/* ---- photo proof: IndexedDB "manuQuestsPhotos", key = quest id + '_' + completion ts. Every call fails silently. ---- */
+const phCache={};
+let phDbP=null;
+function phDb(){
+  if(!phDbP) phDbP=new Promise((res,rej)=>{ try{ const r=indexedDB.open('manuQuestsPhotos',1); r.onupgradeneeded=()=>{ try{ r.result.createObjectStore('photos'); }catch(e){} }; r.onsuccess=()=>res(r.result); r.onerror=()=>rej(r.error); r.onblocked=()=>rej(new Error('blocked')); }catch(e){ rej(e); } });
+  return phDbP;
+}
+function phTx(mode,fn){ return phDb().then(db=>new Promise((res,rej)=>{ try{ const t=db.transaction('photos',mode), rq=fn(t.objectStore('photos')); t.oncomplete=()=>res(rq&&rq.result); t.onerror=()=>rej(t.error); t.onabort=()=>rej(t.error); }catch(e){ rej(e); } })); }
+function phPut(key,data){ phCache[key]=data; try{ return phTx('readwrite',st=>st.put(data,key)).catch(()=>{}); }catch(e){} }
+function phGet(key){ if(key in phCache) return Promise.resolve(phCache[key]); try{ return phTx('readonly',st=>st.get(key)).then(v=>(phCache[key]=v||null)).catch(()=>null); }catch(e){ return Promise.resolve(null); } }
+function phDel(key){ delete phCache[key]; try{ phTx('readwrite',st=>st.delete(key)).catch(()=>{}); }catch(e){} }
+function phThumb(key,data){ return '<button class="lthumb press" data-phv="'+esc(key)+'" aria-label="Open photo"><img alt="Photo proof" src="'+data+'"></button>'; }
+function phFillLog(){
+  $$('#logBody .lph').forEach(el=>{ const k=el.dataset.phk; if(!k) return;
+    if(phCache[k]){ el.innerHTML=phThumb(k,phCache[k]); return; }
+    phGet(k).then(v=>{ if(v&&el.isConnected) el.innerHTML=phThumb(k,v); }).catch(()=>{}); });
+}
+function openLightbox(key){ const v=phCache[key]; if(!v) return; $('#lbImg').src=v; $('#lightbox').classList.add('on'); }
+function closeLightbox(){ $('#lightbox').classList.remove('on'); $('#lbImg').removeAttribute('src'); }
+$('#lightbox').addEventListener('click',e=>{ if(e.target.id!=='lbImg') closeLightbox(); });
+function compressImg(file){
+  return new Promise((res,rej)=>{ const u=URL.createObjectURL(file), im=new Image();
+    im.onload=()=>{ try{ const k=Math.min(1,900/Math.max(im.naturalWidth,im.naturalHeight)), w=Math.max(1,Math.round(im.naturalWidth*k)), h=Math.max(1,Math.round(im.naturalHeight*k));
+      const c=document.createElement('canvas'); c.width=w; c.height=h; c.getContext('2d').drawImage(im,0,0,w,h); URL.revokeObjectURL(u); res(c.toDataURL('image/jpeg',.78)); }catch(e){ rej(e); } };
+    im.onerror=()=>{ URL.revokeObjectURL(u); rej(new Error('img')); }; im.src=u; });
+}
+function photoPickerHtml(){
+  return '<div class="phbox"><input type="file" accept="image/*" id="cFile" hidden><button type="button" class="btn photo press" id="cPhotoBtn">ADD PHOTO PROOF</button>'
+   +'<div class="phprev" id="cPrev" hidden><img id="cImg" alt="Selected photo"><button type="button" class="btn warn sm press" id="cPhX">REMOVE</button></div></div>';
+}
+/* wires the picker inside the open modal; returns a getter for the compressed dataURL (or null) */
+function wirePhoto(){
+  let data=null; const f=$('#cFile'), b=$('#cPhotoBtn'), pv=$('#cPrev'), im=$('#cImg'); if(!f||!b) return ()=>null;
+  b.onclick=()=>f.click();
+  f.onchange=()=>{ const file=f.files&&f.files[0]; if(!file) return;
+    compressImg(file).then(d=>{ data=d; im.src=d; pv.hidden=false; b.textContent='CHANGE PHOTO'; const c=$('#cProof'); if(c) c.checked=true; })
+      .catch(()=>toast('Could not use that photo. You can still tick the box.')); try{ f.value=''; }catch(e){} };
+  $('#cPhX').onclick=()=>{ data=null; pv.hidden=true; im.removeAttribute('src'); b.textContent='ADD PHOTO PROOF'; };
+  return ()=>data;
+}
 function startQuest(id){ state.active[id]=true; state.seen[id]=true; saveState(); buzz(15); toast('Mission started. Have fun!'); renderAll(); }
 function askComplete(id){
   const q=quests.find(x=>x.id===id); if(!q||(!isRep(q)&&state.done[id])) return;
@@ -1137,34 +1216,36 @@ function askComplete(id){
   if(q.drop){
     showModal('<h2>Complete mission</h2><p class="sub">'+esc(q.title)+'. Stats and RP are guaranteed. Cash is a lucky bonus drop ('+Math.round(q.drop.p*100)+'% chance of '+q.drop.vals.map(money).join(' / ')+').</p>'
      +'<label class="chk"><input type="checkbox" id="cProof"><span>Photo proof taken (just tick it, Val trusts you)<small>Gold medal, payout unchanged</small></span></label>'
+     +photoPickerHtml()
      +'<label class="f">Or write a short note (also Gold)</label><input id="cNote" maxlength="80" placeholder="e.g. New personal best">'
      +'<label class="chk"><input type="checkbox" id="cQuick"><span>I only kind of did it (quick version)<small>Bronze medal, payout unchanged</small></span></label>'
-     +'<p class="tip">Otherwise: Silver medal. Repeatable: '+repRule(q)+'.</p>'
+     +'<p class="tip">Otherwise: Silver medal. Repeatable: '+repRule(q)+(repProg(q)?' ('+repProg(q)+')':'')+'.</p>'
      +'<div class="row"><button class="btn sec press" data-close>CANCEL</button><button class="btn go press" id="cOk">PASS MISSION</button></div>');
-    $('#cOk').onclick=()=>{ const o={proof:$('#cProof').checked,note:$('#cNote').value.trim(),quick:$('#cQuick').checked}; closeModal(); completeQuest(id,o); }; return;
+    const getPh=wirePhoto(); $('#cOk').onclick=()=>{ const o={proof:$('#cProof').checked,note:$('#cNote').value.trim(),quick:$('#cQuick').checked,photo:getPh()}; closeModal(); completeQuest(id,o); }; return;
   }
   if(q.fixedGold){ showModal('<h2>Complete the heist?</h2><p class="sub">'+esc(q.title)+'. Only if you found every present. Always a Gold medal: '+money(q.cash)+' · '+q.rp+' RP.</p><div class="row"><button class="btn sec press" data-close>NOT YET</button><button class="btn go press" id="cOk">PASS MISSION</button></div>'); $('#cOk').onclick=()=>{ closeModal(); completeQuest(id,{proof:true}); }; return; }
   const s=medalPay(q,'silver'), g=medalPay(q,'gold'), b=medalPay(q,'bronze');
   showModal('<h2>Complete mission</h2><p class="sub">'+esc(q.title)+'. Never required, just a bonus:</p>'
    +'<label class="chk"><input type="checkbox" id="cProof"><span>Photo proof taken (just tick it, Val trusts you)<small>Gold medal · '+money(g.cash)+' · '+g.rp+' RP</small></span></label>'
+   +photoPickerHtml()
    +'<label class="f">Or write a short note (also Gold)</label><input id="cNote" maxlength="80" placeholder="e.g. The view was unreal">'
    +'<label class="chk"><input type="checkbox" id="cQuick"><span>I only kind of did it (quick version)<small>Bronze medal · '+money(b.cash)+' · '+b.rp+' RP</small></span></label>'
    +'<p class="tip">Otherwise: Silver medal · '+money(s.cash)+' · '+s.rp+' RP'+(isRep(q)?' · Repeatable: '+repRule(q):'')+'</p>'
    +'<div class="row"><button class="btn sec press" data-close>CANCEL</button><button class="btn go press" id="cOk">PASS MISSION</button></div>');
-  $('#cOk').onclick=()=>{ const o={proof:$('#cProof').checked,note:$('#cNote').value.trim(),quick:$('#cQuick').checked}; closeModal(); completeQuest(id,o); };
+  const getPh=wirePhoto(); $('#cOk').onclick=()=>{ const o={proof:$('#cProof').checked,note:$('#cNote').value.trim(),quick:$('#cQuick').checked,photo:getPh()}; closeModal(); completeQuest(id,o); };
 }
 function completeQuest(id,o){
   o=o||{};
   const q=quests.find(x=>x.id===id); if(!q) return;
   const rep=isRep(q);
   if(rep){ const cd=cooldown(q); if(cd){ toast('On cooldown: '+cd.text+'.'); return; } } else if(state.done[id]) return;
-  const medal = q.fixedGold ? 'gold' : o.quick ? 'bronze' : ((o.proof||(o.note&&o.note.length>=3)) ? 'gold' : 'silver');
+  const medal = q.fixedGold ? 'gold' : o.quick ? 'bronze' : ((o.proof||o.photo||(o.note&&o.note.length>=3)) ? 'gold' : 'silver');
   let pay, drop=null;
   if(q.drop){ const hit=Math.random()<(q.drop.p||0); drop=hit; pay={cash:hit?q.drop.vals[Math.floor(Math.random()*q.drop.vals.length)]:0, rp:q.rp}; }
   else pay=medalPay(q,medal);
   const rpBefore=totalRp(), rb=rankOf(rpBefore), stBefore=statTotals();
   const note=q.note||pick(NOTES,hash(id));
-  const rec={ts:Date.now(),rp:pay.rp,cash:pay.cash,medal,stats:Object.assign({},q.stats),title:q.title,place:q.place,reward:q.reward||'',note,region:q.region,proof:o.note||(o.proof?'photo':'')};
+  const rec={ts:Date.now(),rp:pay.rp,cash:pay.cash,medal,stats:Object.assign({},q.stats),title:q.title,place:q.place,reward:q.reward||'',note,region:q.region,proof:o.note||((o.proof||o.photo)?'photo':'')};
   if(drop!==null) rec.drop=drop;
   const firstTime=!state.done[id];
   if(rep){ if(!Array.isArray(state.repeats[id])) state.repeats[id]=state.done[id]?[Object.assign({},state.done[id])]:[]; state.repeats[id].push(Object.assign({},rec)); if(firstTime) state.done[id]=rec; }
@@ -1173,6 +1254,7 @@ function completeQuest(id,o){
   const rpAfter=totalRp(), ra=rankOf(rpAfter);
   const nu=checkUnlocks();
   saveState();
+  if(o.photo){ try{ phPut(id+'_'+rec.ts,o.photo); }catch(e){} }
   closeSheet(); buzz([30,40,60]);
   renderAll();
   showPassed(q,note,{medal,pay,drop,firstTime,base:{cash:q.cash,rp:q.rp},rpBefore,rpAfter,newRank:ra>rb?ra:-1,stBefore,nu});
@@ -1404,7 +1486,8 @@ document.addEventListener('click',e=>{
   if(d.view){ setTab('map'); setTimeout(()=>{ openSheet(d.view); },120); return; }
   if(d.edit){ openQuestForm(quests.find(x=>x.id===d.edit)); return; }
   if(d.del) return deleteQuest(d.del);
-  if(d.undo){ undoEntry(d.undo,+d.uts); saveState(); renderAll(); toast('Undone.'); return; }
+  if(d.phv){ openLightbox(d.phv); return; }
+  if(d.undo){ phDel(d.undo+'_'+(+d.uts)); undoEntry(d.undo,+d.uts); saveState(); renderAll(); toast('Undone.'); return; }
   if(d.redeem) return askRedeem(d.redeem);
   if(d.showv) return showVoucher(d.showv);
   if(d.usev){ const v=state.vouchers.find(x=>x.id===d.usev); if(v){ v.used=true; v.usedTs=Date.now(); saveState(); closeModal(); renderAll(); toast('Marked as used.'); if($('#gmPanel').classList.contains('on')) openGM(); } return; }
