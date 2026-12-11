@@ -19,8 +19,8 @@
    REGIONS     id, name, bounds [[south,west],[north,east]], fog label position,
                `open:true` = unlocked from the start, `unlock.total` = number of
                completed quests (all regions together) that unlocks it.
-               Defaults: r1 Handschuhsheim + r2 Centre open; r3 Rest of Heidelberg at 4
-               done; r4 Walldorf at 8; r5 Mannheim at 11 (story quests: q_koenigstuhl opens r4, q_flowers opens r5).
+               Defaults: r1 Handschuhsheim + r2 Centre open; r3 Rest of Heidelberg at 5
+               done; r4 Walldorf at 9; r5 Mannheim at 13 (story quests: q_koenigstuhl opens r4, q_surprise_date opens r5).
                A region ALSO unlocks when any quest with  unlocks:"<regionId>"
                (a "story quest") is completed.
                Thresholds can be edited in Game Master mode (stored in localStorage).
@@ -47,7 +47,7 @@
    type), add/edit/delete perks, edit unlock thresholds, mark vouchers used, reset,
    export/import JSON (quests, thresholds, rewards, progress, vouchers).
 
- localStorage keys: mq_state_v2, mq_quests_v2, mq_cfg_v2, mq_thresholds_v1, mq_rewards_v2, mq_seeded_v3, mq_seeded_v5, mq_seeded_v6
+ localStorage keys: mq_state_v2, mq_quests_v2, mq_cfg_v2, mq_thresholds_v1, mq_rewards_v2, mq_seeded_v3, mq_seeded_v5, mq_seeded_v6, mq_seeded_v7
    PHOTO PROOF: optional photos (resized to max 900px, JPEG 0.78) live in IndexedDB, DB "manuQuestsPhotos", store "photos",
    key = questId + '_' + completion ts. Never in localStorage, never in export JSON. Fails silently if IndexedDB is unavailable;
    GM UNDO deletes the photo. The Log tab shows the thumbnail (tap = full-screen lightbox).
@@ -62,8 +62,9 @@
    on those weekdays by device date; after:"<id>" = "UP NEXT" hint once that quest is done.
    Save migration: new seed quests are merged in by id (mq_seeded_v3 remembers which were added,
    so quests deleted in GM mode do not come back); an old placeholder gym is patched in place.
-   31 quests (27 one-time incl. Christmas Heist + 4 repeatable): 7 Handschuhsheim (incl. Heist + Russian Homework), 10 Centre
-   (3 repeatable: gym, class, reading), 6 Rest of HD, 4 Walldorf, 4 Mannheim. Unlock thresholds 4 / 8 / 11 completed (was 5 / 9 / 13).
+   36 quests (32 one-time incl. Christmas Heist + 4 repeatable): 8 Handschuhsheim (incl. Heist + Russian Homework), 11 Centre
+   (3 repeatable: gym, class, reading), 7 Rest of HD, 5 Walldorf, 5 Mannheim. Unlock thresholds 5 / 9 / 13 completed (was 4 / 8 / 11).
+   Economy: 32 one-time quests = about $8,420 at Silver (Gold x1.25) vs the 17-perk shop at $12,250; repeatables bridge the gap.
    REPEATABLE QUESTS (4): q_gym + q_reading (max 1x per calendar day, local device date), q_russian_hw (once every 3 days =
    3x24h after the last completion), q_russian_class (max 2x per ISO week, Mon 00:00 to Sun 23:59:59 device time; capped =
    cooldown until next Monday, shown as "2/2 this week"). Quest fields: repeat:{mode:'day'} | {mode:'days',n:3} |
@@ -72,6 +73,11 @@
    [{ts,cash,rp,medal,drop,stats,...}]; state.done[id] keeps the FIRST completion. REGION UNLOCK THRESHOLDS count
    completed quests by id, so a repeatable counts once (its first completion); repeats never add to the count.
    Cash / RP / stats / stat-up toasts / log use every completion.
+   Migration v7 (flag mq_seeded_v7): retires q_flowers + q_dinner_val (progress entries removed; if q_flowers was done, Mannheim r5 is
+   added to state.unlocked so no progress is lost), patches q_surprise_date to the new seed (now the story quest opening Mannheim)
+   and the cash of 21 re-tuned quests, adds the 7 new quests by id (GM-deleted ones do not return), adds the 4 new perks by id
+   (17 perks total; GM edits/vouchers kept) and changes stored thresholds 4/8/11 to 5/9/13 ONLY if still exactly those.
+   v3/v5/v6 never re-add the retired quests (v6 only adds q_surprise_date; v7 filters them last).
    Migration v6 (flag mq_seeded_v6): removes 9 retired quests (q_market, q_famiglia, q_gelato, q_library, q_zoo, q_skama,
    q_astor, q_capri, q_kunsthalle) from saved lists and their state.done/repeats/active/seen entries, re-patches the stored
    copies of the 9 edited quests (q_cook, q_russian_hw, q_russian_class, q_reading, q_museum, q_cinema, q_picnic,
@@ -534,9 +540,9 @@ const MEDAL = {bronze:{n:'Bronze',cash:.5,rp:.6,c:'#c98a4b',c2:'#7a4a1c'},silver
 const REGIONS = [
   {id:'r1', name:'Handschuhsheim', open:true,  bounds:[[49.4175,8.655],[49.445,8.74]],  label:[49.43,8.69]},
   {id:'r2', name:'Heidelberg Centre', open:true, bounds:[[49.402,8.68],[49.4175,8.7225]], label:[49.41,8.70]},
-  {id:'r3', name:'Rest of Heidelberg', unlock:{total:4},  bounds:[[49.36,8.60],[49.445,8.80]], holes:['r1','r2'], label:[49.394,8.695]},
-  {id:'r4', name:'Walldorf',  unlock:{total:8},  bounds:[[49.285,8.615],[49.325,8.675]], label:[49.3035,8.6445]},
-  {id:'r5', name:'Mannheim',  unlock:{total:11}, bounds:[[49.43,8.40],[49.56,8.58]],     label:[49.4845,8.47]}
+  {id:'r3', name:'Rest of Heidelberg', unlock:{total:5},  bounds:[[49.36,8.60],[49.445,8.80]], holes:['r1','r2'], label:[49.394,8.695]},
+  {id:'r4', name:'Walldorf',  unlock:{total:9},  bounds:[[49.285,8.615],[49.325,8.675]], label:[49.3035,8.6445]},
+  {id:'r5', name:'Mannheim',  unlock:{total:13}, bounds:[[49.43,8.40],[49.56,8.58]],     label:[49.4845,8.47]}
 ];
 const DETECT_ORDER = ['r1','r2','r4','r5','r3'];
 const HEARTS = ['Val will be proud of you','Val will be so happy you did this','Val will want every detail','Val is cheering for you','Val will brag about this to everyone','Future-you will say thanks (and so will Val)','Val loves it when you take care of you','Val will smile when she hears about it'];
@@ -544,15 +550,18 @@ const NOTES = ['Look at you, taking care of yourself. I love it. xx V','I’m so
 /* Blip categories: color + glyph */
 const CATS = {val:{n:"Val's quest",c:'#4aa3df',g:'V'},gym:{n:'Gym',c:'#e0662b',g:'dumbbell'},book:{n:'Books',c:'#8a63d2',g:'book'},coffee:{n:'Coffee & food',c:'#a9774a',g:'cup'},gelato:{n:'Gelato',c:'#d65c93',g:'cone'},friends:{n:'Friends & family',c:'#2fae74',g:'people'},side:{n:'Side quest',c:'#8fbf3a',g:'?'},story:{n:'Story quest',c:'#f2b705',g:'star'},xmas:{n:'Christmas Heist',c:'#d99a00',g:'xmas'},squash:{n:'Squash',c:'#d6382f',g:'racket'},spa:{n:'Spa & Thermal',c:'#2a9fa8',g:'drop'},night:{n:'Live night',c:'#9b4fd0',g:'music'}};
 /* Per-quest economy + blip + stat boosts (applied to the seed below). [cash, cat, stats] */
-const QMETA = { q_heiligenberg:[380,'val',{sta:2,str:1}], q_philosophenweg:[200,'val',{sta:1,chl:1}],
+const QMETA = { q_heiligenberg:[480,'val',{sta:2,str:1}], q_philosophenweg:[240,'val',{sta:1,chl:1}],
   q_gym:[0,'gym',{sta:1,str:1}], q_reading:[180,'book',{int:1,chl:1}],
-  q_friends:[300,'friends',{soc:3,chl:1}], q_museum:[180,'side',{int:2}], q_cinema:[200,'side',{chl:1,int:1}], q_sunset:[180,'val',{chl:1,sta:1}],
-  q_picnic:[80,'val',{chl:2,soc:1}], q_restaurant:[250,'coffee',{soc:1,chl:1}],
-  q_botanic:[200,'side',{int:1,sta:1}], q_koenigstuhl:[380,'story',{sta:2,str:1}], q_baehr:[150,'coffee',{chl:1,int:1}], q_flowers:[250,'val',{soc:2,chl:1}], q_dinner_val:[300,'val',{chl:1,soc:1,int:1}], q_surprise_date:[250,'val',{soc:1,chl:2}],
-  q_wasserturm:[200,'val',{sta:1,int:1}], q_luisenpark:[250,'val',{sta:1,chl:1}], q_planken:[180,'coffee',{chl:1,soc:1}],
-  q_heist:[500,'xmas',{int:2,soc:1}], q_bruschetta:[300,'coffee',{soc:1,chl:2}], q_russian_hw:[220,'book',{int:2}], q_russian_class:[0,'book',{int:1}],
-  q_squash:[320,'squash',{sta:2,str:1}], q_cook:[200,'coffee',{chl:1,int:1}], q_detox:[150,'book',{chl:2}], q_oldfriend:[200,'friends',{soc:2}],
-  q_morning:[200,'coffee',{sta:1,chl:1}], q_newcafe:[150,'coffee',{chl:1,soc:1}], q_thermal:[250,'spa',{chl:2,sta:1}], q_livenight:[250,'night',{soc:1,int:1}]
+  q_friends:[400,'friends',{soc:3,chl:1}], q_museum:[220,'side',{int:2}], q_cinema:[240,'side',{chl:1,int:1}], q_sunset:[220,'val',{chl:1,sta:1}],
+  q_picnic:[80,'val',{chl:2,soc:1}], q_restaurant:[300,'coffee',{soc:1,chl:1}],
+  q_botanic:[240,'side',{int:1,sta:1}], q_koenigstuhl:[480,'story',{sta:2,str:1}], q_baehr:[150,'coffee',{chl:1,int:1}], q_surprise_date:[200,'val',{soc:1,chl:2}],
+  q_massage_val:[180,'val',{chl:2,soc:1}], q_note_val:[150,'val',{soc:1,chl:1,int:1}], q_culture_val:[220,'val',{soc:1,int:1,chl:1}],
+  q_wasserturm:[240,'val',{sta:1,int:1}], q_luisenpark:[300,'val',{sta:1,chl:1}], q_planken:[220,'coffee',{chl:1,soc:1}],
+  q_planetarium:[260,'val',{chl:2,int:1}],
+  q_thermos:[180,'val',{sta:1,chl:2}], q_blind_tasting:[200,'val',{int:1,soc:1,chl:1}], q_workshop:[260,'val',{int:1,soc:1,chl:1}],
+  q_heist:[500,'xmas',{int:2,soc:1}], q_bruschetta:[360,'coffee',{soc:1,chl:2}], q_russian_hw:[220,'book',{int:2}], q_russian_class:[0,'book',{int:1}],
+  q_squash:[420,'squash',{sta:2,str:1}], q_cook:[240,'coffee',{chl:1,int:1}], q_detox:[180,'book',{chl:2}], q_oldfriend:[240,'friends',{soc:2}],
+  q_morning:[240,'coffee',{sta:1,chl:1}], q_newcafe:[180,'coffee',{chl:1,soc:1}], q_thermal:[300,'spa',{chl:2,sta:1}], q_livenight:[300,'night',{soc:1,int:1}]
 };
 /* Perks (placeholder vouchers from Val; edit in Game Master mode). icon = key of GL below. */
 const DEFAULT_REWARDS = [
@@ -560,12 +569,16 @@ const DEFAULT_REWARDS = [
   {id:'rw2_chef',name:'Chef Val: Any Dish You Want',price:200,icon:'dinner',desc:'Name it and Val cooks it, start to finish.'},
   {id:'rw2_back',name:'Back & Neck Massage',price:250,icon:'drop',desc:'Twenty minutes of Val’s best hands on those shoulders.'},
   {id:'rw2_treat',name:'Coffee, Croissant or Gelato on Val',price:250,icon:'cup',desc:'Your pick. Val pays and carries the napkins.'},
+  {id:'rw2_bookshop',name:'Bookshop Treat',price:300,icon:'book',desc:'Walk into any bookshop together and pick out any book you want — on Val.'},
   {id:'rw2_dessert',name:'Homemade Dessert on Request',price:450,icon:'cone',desc:'Tell Val what you crave and she bakes or builds it.'},
+  {id:'rw2_gamenight',name:'Cozy Sports / Game Night',price:450,icon:'film',desc:'You pick the match, game, or marathon. Val brings your favourite snacks and cheers or plays with zero complaining.'},
   {id:'rw2_wild',name:'Wildcard Voucher',price:500,icon:'sparkle',desc:'One small favour, no questions asked.'},
   {id:'rw2_full',name:'Full Relaxing Massage',price:500,icon:'moon',desc:'Forty minutes, candles and zero rush.'},
   {id:'rw2_bfast',name:'Weekend Breakfast in Bed',price:600,icon:'bed',desc:'Val brings it to the bed on a tray. You just wake up.'},
+  {id:'rw2_sketch',name:'Personal Sketch or Letter by Val',price:600,icon:'mail',desc:'A small original sketch or handwritten keepsake made by Val just for you.'},
   {id:'rw2_cinema',name:'Cinema (with Popcorn) or Exhibition Tickets',price:700,icon:'ticket',desc:'Val books the tickets, you pick the show.'},
   {id:'rw2_date',name:'Date Night at a New Spot You Pick',price:1100,icon:'heart',desc:'You choose a place neither of us knows. Val dresses up.'},
+  {id:'rw2_yesday',name:'Manu’s "Yes Day"',price:1200,icon:'sparkle',desc:'A full weekend day on your terms: where we go, what we eat, what we do — Val says yes (within reason).'},
   {id:'rw2_trip',name:'Mini Weekend Day-Trip',price:1500,icon:'car',desc:'A day out somewhere new, and you lead the way.'},
   {id:'rw2_dinner',name:'Dinner at a Nice Restaurant',price:1500,icon:'wine',desc:'A proper table, a proper dinner, Val’s treat.'},
   {id:'rw2_ultimate',name:'THE ULTIMATE SURPRISE DATE',price:2000,icon:'mail',desc:'100% planned by Val. Just show up!'}
@@ -588,6 +601,8 @@ const DEFAULT_QUESTS = [
   objective:'Two hours in the evening, completely phone-free. Read a book, take a walk or play a board game. The phone sleeps in another room.', heart:'Val loves it when you take care of you', note:'Two quiet hours just for you. Beautiful. V'},
  {id:'q_oldfriend', title:'Text an Old Friend', region:'r1', place:'Anywhere you can send a message (or meet in person)', lat:49.4345, lng:8.6868, xp:80,
   objective:'Message, call or meet a friend you have not seen in a long while. Tell them something real, and ask them something real back.', heart:'Val will be so happy you did this', note:'Old friends are gold. I love that you reached out. V'},
+ {id:'q_blind_tasting', title:'Blind Tasting at Home', region:'r1', place:'Home, Handschuhsheim', lat:49.4320, lng:8.6830, xp:85,
+  objective:'Pick 3 or 4 cheeses, chocolates, wines, or coffees, hide the labels, and run a proper blind tasting at home with Val — score each one out of 10.', reward:'Treat yourself: the winning cheese, obviously', heart:'Val will take this very seriously', note:'Serious sommelier energy. Who won? V'},
  // ---- Heidelberg centre ----
  {id:'q_gym', title:'Iron & Glory', region:'r2', place:'VeniceBeach Carré, Poststraße (Bismarckplatz)', lat:49.408021, lng:8.691842, xp:50, repeat:{mode:'day'}, drop:DROP,
   objective:'Full gym session. Warm up, lift heavy, stretch. Leave nothing in the tank. Come back every day you feel like it: stats and RP are guaranteed, and the cash is a lucky bonus drop.', reward:'You’ve earned a long shower and a good dinner', heart:'Val will be proud of you', note:'Strong Manu. Now go stretch! V'},
@@ -613,6 +628,8 @@ const DEFAULT_QUESTS = [
   objective:'Be out of the house for coffee or a walk before 10:00 on a weekend morning. Early light, quiet streets, hot cup in hand.', reward:'Treat yourself: a proper breakfast afterwards', heart:'Val is cheering for you', note:'Early bird Manu! Who are you and where is the real one? V'},
  {id:'q_livenight', title:'Live Night', region:'r2', place:'Stadthalle Heidelberg, Neckarstaden (or any concert, jazz bar or exhibition)', lat:49.412301, lng:8.700192, xp:100,
   objective:'Go out for something live: a concert, a jazz bar or an exhibition opening. Pick what sounds fun, go early and soak it in.', heart:'Val will want every detail', note:'A night of culture and good company. Tell me the highlight! V'},
+ {id:'q_thermos', title:'Thermos Walk', region:'r2', place:'Alte Brücke / Neckar, Heidelberg', lat:49.4122, lng:8.7087, xp:75,
+  objective:'Fill a thermos with hot cocoa or Glühwein at home, grab two mugs, and take a crisp winter walk together with Val. Warm hands, cold air.', reward:'Treat yourself: the last sip, straight from the thermos', heart:'Val will bring the warm socks', note:'Best winter upgrade. Cheers! V'},
  // ---- Rest of Heidelberg ----
  {id:'q_botanic', title:'Jungle Break', region:'r3', place:'Botanischer Garten, Neuenheimer Feld', lat:49.4149, lng:8.66841, xp:80,
   objective:'Walk through the greenhouses and the garden. Find the strangest plant and name it after a friend.', heart:'Val will smile when she hears about it', note:'Plant lover Manu. Cute. V'},
@@ -626,26 +643,32 @@ const DEFAULT_QUESTS = [
   objective:'Unwind after a long week: warm thermal water, a sauna round or two, a nap on the lounger. Let your shoulders drop all the way down.', reward:'Treat yourself: something warm to drink afterwards', heart:'Val loves it when you take care of you', note:'Total reset. You earned every minute of it. V'},
  {id:'q_bruschetta', title:'Vespas & Housing with Pasquale', region:'r3', place:'La Bruschetta da Pasquale, Plöck 56', lat:49.409426, lng:8.703782, xp:120, feat:true,
   objective:'Drop by La Bruschetta da Pasquale to catch up with Pasquale. Grab an espresso or a bite and talk life, housing, and Vespas.', reward:'Treat yourself: a tiramisù and an espresso to close the catch-up', heart:'Val will want every detail of the chat', note:'Say hi to Pasquale from me! Did you solve the housing market yet? V'},
+ {id:'q_workshop', title:'Hands-On Workshop Together', region:'r3', place:'Heidelberg (pottery studio, drink & draw, or your own kitchen)', lat:49.3990, lng:8.6760, xp:110,
+  objective:'Try making something with your hands together with Val: a pottery or clay workshop, drink & draw, or baking something from scratch at home (focaccia, tiramisù, or stollen).', reward:'Treat yourself: keep whatever you made', heart:'Val will keep the wonky masterpiece', note:'Messy hands, great evening. V'},
  // ---- Walldorf ----
- {id:'q_flowers', title:'Surprise Flowers for Val', region:'r4', place:'Hauptstraße / Drehscheibe, Walldorf (any flower shop)', lat:49.30302, lng:8.64311, xp:100, unlocks:'r5',
-  objective:'Pick up a bouquet of flowers for Val on a completely ordinary day, no special occasion needed. Bonus points if you hide them until she walks in. Story quest: this one opens Mannheim.', reward:'Treat yourself: the smile on her face is the prize', heart:'Val is going to melt (and put them on the table, front and centre)', note:'Flowers on a random day?! You really know how to make me smile. Love you. V'},
  {id:'q_baehr', title:'Café Hour in Walldorf', region:'r4', place:'Café Bähr, Hauptstraße', lat:49.30303, lng:8.64202, xp:60,
   objective:'Read, write or daydream in a Walldorf café for an hour.', reward:'Treat yourself: whatever cake looks best', heart:'Val loves it when you take care of you', note:'New town, new coffee. V'},
- {id:'q_dinner_val', title:'Chef Manu: Dinner for Val', region:'r4', place:'Walldorf (home kitchen)', lat:49.30189, lng:8.63813, xp:120,
-  objective:'Plan and cook a cosy dinner for Val from scratch — pick the dish, set the table, pour something nice, and let her do zero dishes.', reward:'Treat yourself: the leftovers, obviously', heart:'Val will happily eat everything on the plate', note:'You cooked, you set the table AND I do no dishes? Best evening. Thank you, chef. V'},
- {id:'q_surprise_date', title:'Little Surprise Date for Val', region:'r4', place:'Walldorf (surprise spot of your choice)', lat:49.30460, lng:8.64650, xp:100,
-  objective:'Plan a small surprise just to make Val smile: a cute coffee stop, a spontaneous walk, a sweet treat, or a tiny mystery outing she doesn’t have to plan.', heart:'Val will glow all day', note:'You planned a surprise just for me. My heart is full. V'},
+ {id:'q_surprise_date', title:'Little Surprise Date for Val', region:'r4', place:'Stadtpark / Astoria area, Walldorf (or any spot you choose)', lat:49.3085, lng:8.6355, xp:85, unlocks:'r5',
+  objective:'Plan a little surprise for Val. It doesn’t matter what it is: a coffee stop, a walk, a treat, a tiny mystery outing. The whole point is that it is a TOTAL surprise, and Val doesn’t have to know, plan, or think about a single detail. Story quest: this one opens Mannheim.', reward:'Treat yourself: the look on her face when she realises', heart:'Val will glow all day', note:'You planned a surprise just for me, and I didn’t have to think about anything. My heart is full. V'},
+ {id:'q_massage_val', title:'Massage for Val', region:'r4', place:'Val’s place, Walldorf', lat:49.3015, lng:8.6380, xp:80,
+  objective:'Give Val a proper, unhurried relaxing massage — back & shoulders, or a soothing foot massage. Warm oil or lotion, chill music, zero rushing.', reward:'Treat yourself: a long quiet cuddle afterwards', heart:'Val will melt into the sofa', note:'Best hands in Heidelberg. Thank you, Manu! V'},
+ {id:'q_note_val', title:'Handwritten Note for Val', region:'r4', place:'Bahnhof Walldorf-Wiesloch area (or wherever you next meet Val)', lat:49.2945, lng:8.6365, xp:65,
+  objective:'Write a short handwritten note or card for Val out of the blue (in Italian or English) and slip it into her bag, coat pocket, or hand it to her next time you meet.', reward:'Treat yourself: a coffee while you find the right words', heart:'Val will read it three times', note:'I’m definitely keeping this forever. V'},
+ {id:'q_culture_val', title:'Culture Night for Val', region:'r4', place:'Drehscheibe, Walldorf (meeting point; pick the venue yourself)', lat:49.3040, lng:8.6475, xp:95,
+  objective:'Pick an exhibition, jazz bar, or theatre show yourself, sort the tickets, and tell Val only two things: what time to be ready and the vibe to dress for.', reward:'Treat yourself: a nightcap after the show', heart:'Val will be so impressed', note:'You planned the whole thing?! I’m impressed. V'},
  // ---- Mannheim ----
  {id:'q_wasserturm', title:'Tower of Power', region:'r5', place:'Wasserturm, Friedrichsplatz', lat:49.48403, lng:8.47558, xp:80,
   objective:'Visit the Wasserturm and sit by the fountains in the Friedrichsplatz. Enjoy the Mannheim vibe.', heart:'Val will be so happy you did this', note:'Mannheim, welcome. V'},
  {id:'q_luisenpark', title:'Luisenpark Escape', region:'r5', place:'Luisenpark', lat:49.48648, lng:8.49225, xp:100,
   objective:'Spend a few hours in the Luisenpark. Walk, sit by the lake and find the place you love the most.', reward:'Treat yourself: a picnic on the grass', heart:'Val will smile when she hears about it', note:'The prettiest park around. V'},
  {id:'q_planken', title:'Planken Coffee Break', region:'r5', place:'Café Planken, Planken O5', lat:49.48577, lng:8.47096, xp:70,
-  objective:'Grab a coffee on the Planken and watch the city go by.', reward:'Treat yourself: the nicest pastry', heart:'Val is cheering for you', note:'You made it all the way to Mannheim. V'}
+  objective:'Grab a coffee on the Planken and watch the city go by.', reward:'Treat yourself: the nicest pastry', heart:'Val is cheering for you', note:'You made it all the way to Mannheim. V'},
+ {id:'q_planetarium', title:'Under the Stars at Planetarium', region:'r5', place:'Planetarium Mannheim, Wilhelm-Varnholt-Allee 1', lat:49.4767, lng:8.4978, xp:110,
+  objective:'Head to the Planetarium Mannheim for a show under the dome. Warm, dark, and a thousand stars overhead — the ultimate winter date.', reward:'Treat yourself: a hot chocolate on the way out', heart:'Val loves a good stargazer', note:'Space nerds for an evening. Love it. V'}
 ];
 
 /* =========================== STORAGE / STATE =========================== */
-const K = {state:'mq_state_v2', quests:'mq_quests_v2', cfg:'mq_cfg_v2', thr:'mq_thresholds_v1', rewards:'mq_rewards_v2', oldState:'mq_state_v1', oldQuests:'mq_quests_v1', seeded:'mq_seeded_v3', seeded5:'mq_seeded_v5', seeded6:'mq_seeded_v6'};
+const K = {state:'mq_state_v2', quests:'mq_quests_v2', cfg:'mq_cfg_v2', thr:'mq_thresholds_v1', rewards:'mq_rewards_v2', oldState:'mq_state_v1', oldQuests:'mq_quests_v1', seeded:'mq_seeded_v3', seeded5:'mq_seeded_v5', seeded6:'mq_seeded_v6', seeded7:'mq_seeded_v7'};
 const mem = {};
 function lsGet(k){ try{ return localStorage.getItem(k); }catch(e){ return mem[k]||null; } }
 function lsSet(k,v){ try{ localStorage.setItem(k,v); }catch(e){ mem[k]=v; } }
@@ -705,7 +728,7 @@ function seedV5(list,seeded){
 /* v6 seed (flag mq_seeded_v6): removes 9 retired quests, patches edited quests to the new seed, adds 3 Walldorf quests,
    lowers region thresholds 5/9/13 -> 4/8/11 only if they are still the old defaults. Runs once per phone. */
 const V6_REMOVED=['q_market','q_famiglia','q_gelato','q_library','q_zoo','q_skama','q_astor','q_capri','q_kunsthalle'];
-const V6_NEW=['q_flowers','q_dinner_val','q_surprise_date'];
+const V6_NEW=['q_surprise_date'];   // (q_flowers / q_dinner_val were retired in v7: never re-add them)
 const V6_PATCH=['q_cook','q_russian_hw','q_russian_class','q_reading','q_museum','q_cinema','q_picnic','q_restaurant','q_bruschetta'];
 const V6_FIELDS=['title','objective','place','lat','lng','region','repeat','rp','cash','note','reward','heart','unlocks','stats','cat','days','after','drop','feat'];
 function seedV6(list,seeded){
@@ -724,6 +747,33 @@ function seedV6(list,seeded){
   V6_NEW.forEach(id=>{ if(seeded.includes(id)) return; seeded.push(id); if(!list.some(q=>q.id===id)){ const d=DEFAULT_QUESTS.find(q=>q.id===id); if(d) list.push(cp(d)); } });
   return list;
 }
+/* v7 seed (flag mq_seeded_v7): retires q_flowers + q_dinner_val (progress entries dropped; a completed q_flowers keeps Mannheim
+   unlocked), patches q_surprise_date fully and the re-tuned payouts (cash only), adds 7 new quests by id, adds 4 new perks by id
+   and moves thresholds 4/8/11 -> 5/9/13 only if still exactly those. Runs once per phone, after v3/v5/v6 so it can never be undone by them. */
+const V7_REMOVED=['q_flowers','q_dinner_val'];
+const V7_NEW=['q_massage_val','q_note_val','q_culture_val','q_thermos','q_blind_tasting','q_workshop','q_planetarium'];
+const V7_NEWPERKS=['rw2_bookshop','rw2_gamenight','rw2_sketch','rw2_yesday'];
+const V7_FULL=['q_surprise_date'];
+const V7_CASH=['q_heiligenberg','q_philosophenweg','q_friends','q_museum','q_cinema','q_sunset','q_restaurant','q_botanic','q_koenigstuhl','q_wasserturm','q_luisenpark','q_planken','q_bruschetta','q_squash','q_cook','q_detox','q_oldfriend','q_morning','q_newcafe','q_thermal','q_livenight'];
+function seedV7(list,seeded){
+  const cp=o=>JSON.parse(JSON.stringify(o));
+  list=list.filter(q=>!V7_REMOVED.includes(q.id));
+  if(!seeded.includes('patch_v7')){
+    seeded.push('patch_v7');
+    V7_FULL.forEach(id=>{ const t=list.find(q=>q.id===id), d=DEFAULT_QUESTS.find(q=>q.id===id); if(!t||!d) return;
+      V6_FIELDS.forEach(k=>{ if(d[k]!==undefined) t[k]=cp(d[k]); else delete t[k]; }); });
+    V7_CASH.forEach(id=>{ const t=list.find(q=>q.id===id), d=DEFAULT_QUESTS.find(q=>q.id===id); if(t&&d) t.cash=d.cash; });
+    try{ const st=jget(K.state,null)||jget(K.oldState,null);
+      if(st && typeof st==='object'){
+        if(st.done && st.done.q_flowers){ if(!Array.isArray(st.unlocked)) st.unlocked=['r1','r2']; if(!st.unlocked.includes('r5')) st.unlocked.push('r5'); }
+        ['done','repeats','active','seen'].forEach(f=>{ if(st[f]&&typeof st[f]==='object') V7_REMOVED.forEach(id=>{ delete st[f][id]; }); });
+        jset(K.state,st); } }catch(e){}
+    const th=jget(K.thr,null);
+    if(th && th.r3===4 && th.r4===8 && th.r5===11) jset(K.thr,{r3:5,r4:9,r5:13});
+  }
+  V7_NEW.forEach(id=>{ if(seeded.includes(id)) return; seeded.push(id); if(!list.some(q=>q.id===id)){ const d=DEFAULT_QUESTS.find(q=>q.id===id); if(d) list.push(cp(d)); } });
+  return list;
+}
 DEFAULT_QUESTS.forEach((q,i)=>{ DEFAULT_QUESTS[i]=normQuest(q); });
 let quests = jget(K.quests,null);
 if(!Array.isArray(quests)||!quests.length) quests = jget(K.oldQuests,null);       // migrate v1
@@ -739,6 +789,7 @@ if(!Array.isArray(quests)||!quests.length) quests = JSON.parse(JSON.stringify(DE
 })();
 { const s5=jget(K.seeded5,[]); seedV5(quests,s5); jset(K.seeded5,s5); }
 { const s6=jget(K.seeded6,[]); quests=seedV6(quests,s6); jset(K.seeded6,s6); }
+{ const s7=jget(K.seeded7,[]); quests=seedV7(quests,s7); jset(K.seeded7,s7); }
 quests = quests.map(normQuest); jset(K.quests,quests);
 let state = normState(jget(K.state,null)||jget(K.oldState,{}), quests); jset(K.state,state);
 let cfg   = Object.assign({units:'km', sound:false, pin:DEFAULT_PIN, loc:null}, jget(K.cfg,{}));
@@ -754,6 +805,11 @@ if(!Array.isArray(rewards)) { rewards = JSON.parse(JSON.stringify(DEFAULT_REWARD
   DEFAULT_REWARDS.forEach(d=>{ if(!rewards.some(r=>r.id===d.id)) rewards.push(JSON.parse(JSON.stringify(d))); });
   jset(K.rewards,rewards); lsSet(flag,'1');
 })();
+{ /* v7 perks: add the 4 new perks by id, once (GM-deleted ones stay deleted) */
+  const s7=jget(K.seeded7,[]); let ch=false;
+  V7_NEWPERKS.forEach(id=>{ const key='perk:'+id; if(s7.includes(key)) return; s7.push(key); ch=true;
+    if(!rewards.some(r=>r.id===id)){ const d=DEFAULT_REWARDS.find(r=>r.id===id); if(d) rewards.push(JSON.parse(JSON.stringify(d))); } });
+  if(ch){ jset(K.seeded7,s7); jset(K.rewards,rewards); } }
 const thr = jget(K.thr,{});
 REGIONS.forEach(r=>{ if(r.unlock && thr[r.id]!=null) r.unlock.total = thr[r.id]; });
 const RID = Object.fromEntries(REGIONS.map(r=>[r.id,r]));
