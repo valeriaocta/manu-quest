@@ -18,6 +18,7 @@
    SEND TO VAL button -> sendVoucher(): navigator.share, else clipboard / execCommand copy.
 
  CONFIG (all in the <script> at the bottom, search for "CONFIG")
+   PROLOGUE LOCK: while q_intro_mania exists and is not done (prologueActive(), derived each time), only a clear square around its pin is visible, only that pin/mission is usable (others 'locked', chips locked); completing it lifts the lock and shows 'HEIDELBERG UNLOCKED' once.
    REGIONS     id, name, bounds [[south,west],[north,east]], fog label position,
                `open:true` = unlocked from the start, `unlock.total` = number of
                completed quests (all regions together) that unlocks it.
@@ -252,6 +253,10 @@ h1.page{font:700 30px/1 var(--hd);letter-spacing:.05em;text-transform:uppercase}
 .rhead small{font:500 11px var(--bd);color:#999;letter-spacing:0}
 .stack>*+*{margin-top:10px}
 .lockbox{border:1px solid var(--line);background:repeating-linear-gradient(135deg,rgba(255,255,255,.07) 0 6px,transparent 6px 12px);padding:14px;text-align:center}
+.lockrow{display:flex;align-items:center;gap:10px;width:100%;min-height:44px;margin-top:6px;padding:0 12px;background:rgba(255,255,255,.05);border:1px solid var(--line);color:#9a9a9a;font:700 14px var(--hd);letter-spacing:.1em;text-align:left}
+.lockrow svg{width:15px;height:15px;stroke:currentColor;fill:none;stroke-width:2.2;flex:none}
+.lockrow small{margin-left:auto;font:500 11px var(--bd);letter-spacing:0}
+.pline{stroke:#ffd400;stroke-width:3}
 .lockbox svg{width:22px;height:22px;stroke:#fff;fill:none;stroke-width:2;margin:0 auto 6px}
 .lockbox b{display:block;font:700 15px var(--hd);letter-spacing:.1em}
 .lockbox span{display:block;margin:4px 0 9px;font-size:12px;color:#bbb}
@@ -924,7 +929,13 @@ function undoEntry(id,ts){
   else delete state.done[id];
 }
 function isIntro(q){ return !!q&&(q.intro===true||q.id==='q_intro_mania'); }
-function status(q){ if(isRep(q)){ if(!unlocked(q.region)) return 'locked'; if(cooldown(q)) return 'cool'; return state.active[q.id]?'active':(state.seen[q.id]?'seen':'new'); }
+function prologueActive(){ return quests.some(q=>q.id==='q_intro_mania') && !state.done['q_intro_mania']; }
+function introPos(){ const q=quests.find(x=>x.id==='q_intro_mania'); return (q&&isFinite(q.lat)&&isFinite(q.lng))?[q.lat,q.lng]:[49.4147443,8.6907870]; }
+function introSquare(){ const c=introPos(); return [[c[0]-0.0027,c[1]-0.0041],[c[0]+0.0027,c[1]+0.0041]]; }
+const PROLOGUE_MSG='Complete Breakfast at Mania’s first!';
+let fogPrologue=null, introJustDone=false;
+function status(q){ if(prologueActive()&&q.id!=='q_intro_mania') return 'locked';
+  if(isRep(q)){ if(!unlocked(q.region)) return 'locked'; if(cooldown(q)) return 'cool'; return state.active[q.id]?'active':(state.seen[q.id]?'seen':'new'); }
   if(state.done[q.id]) return 'done'; if(!unlocked(q.region)&&!isIntro(q)) return 'locked'; if(!timeOpen(q)) return 'timed'; if(state.active[q.id]) return 'active'; return state.seen[q.id]?'seen':'new'; }
 function doneCount(){ return Object.keys(state.done).length; }
 const sumDone = f=>allDone().reduce((a,d)=>a+(f(d)||0),0);
@@ -1014,6 +1025,13 @@ function rectLL(b){ return [[b[0][0],b[0][1]],[b[0][0],b[1][1]],[b[1][0],b[1][1]
 function buildFog(){
   if(!map) return;
   fogLayer.clearLayers();
+  fogPrologue=prologueActive();
+  if(fogPrologue){
+    const sq=introSquare(), world=[[-80,-180],[-80,180],[80,180],[80,-180]];
+    L.polygon([world,rectLL(sq)],{pane:'fog',className:'fogfill',stroke:false,fillColor:'#888',fillOpacity:.85,interactive:false,smoothFactor:0}).addTo(fogLayer);
+    L.polygon(rectLL(sq),{pane:'fog',className:'pline',color:'#ffd400',weight:3,opacity:.95,fill:false,interactive:false}).addTo(fogLayer);
+    return;
+  }
   REGIONS.forEach(r=>{
     if(unlocked(r.id)) return;
     const rings=[rectLL(r.bounds)].concat((r.holes||[]).map(h=>rectLL(RID[h].bounds)));
@@ -1039,8 +1057,9 @@ function renderMarkers(){
   markerLayer.clearLayers();
   const z=map.getZoom(), PX=40;
   const groups=[];
-  const introQs=quests.filter(isIntro);
-  quests.filter(q=>!isIntro(q)).forEach(q=>{
+  const pro=prologueActive();
+  const introQs=pro?quests.filter(q=>q.id==='q_intro_mania'):quests.filter(isIntro);
+  (pro?[]:quests.filter(q=>!isIntro(q))).forEach(q=>{
     const p=map.project([q.lat,q.lng],z);
     let g=groups.find(g=>Math.hypot(g.x-p.x,g.y-p.y)<PX && g.items.length<99);
     if(g){ g.items.push(q); const n=g.items.length; g.x=(g.x*(n-1)+p.x)/n; g.y=(g.y*(n-1)+p.y)/n; }
@@ -1076,6 +1095,11 @@ function renderMe(){
 }
 function fitOpen(anim){
   if(!map) return;
+  if(prologueActive()){
+    const po={paddingTopLeft:[28,150],paddingBottomRight:[28,90],maxZoom:16}, sb=L.latLngBounds(introSquare());
+    if(anim && !reduced) map.flyToBounds(sb,Object.assign({duration:1.2},po)); else map.fitBounds(sb,Object.assign({animate:false},po));
+    return;
+  }
   const b=L.latLngBounds(REGIONS.filter(r=>unlocked(r.id)).map(r=>L.latLngBounds(r.bounds)).reduce((a,b)=>a.extend(b)));
   const pts=quests.filter(q=>unlocked(q.region)&&!state.done[q.id]).map(q=>[q.lat,q.lng]).concat([[player().lat,player().lng]]);
   const bb = pts.length>1 ? L.latLngBounds(pts) : b;
@@ -1084,6 +1108,7 @@ function fitOpen(anim){
 }
 function flyRegion(rid){
   const r=RID[rid]; if(!map) return;
+  if(prologueActive()){ toast(PROLOGUE_MSG); buzz(); return; }
   const b = rid==='r3' ? L.latLngBounds([[49.38,8.63],[49.42,8.74]]) : L.latLngBounds(r.bounds);
   closeSheet();
   if(reduced) map.fitBounds(b,{animate:false,paddingTopLeft:[10,120]}); else map.flyToBounds(b,{duration:1.6,paddingTopLeft:[10,120],paddingBottomRight:[10,20]});
@@ -1107,7 +1132,7 @@ function renderHud(){
   const nw=quests.filter(q=>status(q)==='new').length;
   const d=$('#qDot'); d.hidden=!nw; d.textContent=nw;
   $('#chips').innerHTML=REGIONS.map(r=>{
-    const lk=!unlocked(r.id);
+    const lk=!unlocked(r.id)||prologueActive();
     return '<button class="chip press'+(lk?' lock':'')+'" data-fly="'+r.id+'">'+(lk?svg('lock'):'')+esc(r.name)+'</button>';
   }).join('');
 }
@@ -1161,6 +1186,7 @@ function cardHtml(q,opt){
 /* sheet */
 function openSheet(id){
   const q=quests.find(x=>x.id===id); if(!q) return;
+  if(prologueActive()&&q.id!=='q_intro_mania'){ toast(PROLOGUE_MSG); buzz(); return; }
   if(status(q)==='locked'){ toast('Locked. Unlock '+RID[q.region].name+' first.'); buzz(); return; }
   if(selId && selId!==id) markSeen(selId,true);
   selId=id; buzz(8); sfxClick();
@@ -1178,6 +1204,7 @@ function openSheet(id){
 }
 function markSeen(id,silent){ if(!state.seen[id]){ state.seen[id]=true; saveState(); } if(!silent) renderAll(); }
 function checkHeist(){
+  if(prologueActive()) return;
   const q=quests.find(x=>x.heist); if(!q||state.done[q.id]||!timeOpen(q)) { if(q&&!timeOpen(q)) renderAll(); return; }
   renderAll();
   if(state.heistSeen) return;
@@ -1209,6 +1236,11 @@ function renderQuests(){
   h+='<div class="seg"><button data-qf="todo" class="'+(qFilter==='todo'?'on':'')+'">TO DO</button><button data-qf="all" class="'+(qFilter==='all'?'on':'')+'">ALL</button></div>';
   { const iq=quests.filter(q=>isIntro(q)&&(qFilter==='all'||!state.done[q.id]));
     if(iq.length) h+='<div class="stack">'+iq.map(q=>cardHtml(q,{list:true})).join('')+'</div>'; }
+  if(prologueActive()){
+    h+='<div class="lockbox">'+svg('lock')+'<b>COMPLETE PROLOGUE TO UNLOCK HEIDELBERG</b><span style="margin-bottom:0">Pass “Breakfast at Mania’s” to open the map &amp; side quests.</span></div>';
+    h+=REGIONS.map(r=>'<button class="lockrow press" data-plock="1">'+svg('lock')+'<span>'+esc(r.name.toUpperCase())+'</span><small>locked</small></button>').join('');
+    $('#questsBody').innerHTML=h; return;
+  }
   REGIONS.forEach(r=>{
     const list=quests.filter(q=>q.region===r.id);
     if(unlocked(r.id)){
@@ -1278,6 +1310,7 @@ function renderSettings(){
   +'<p class="sub" style="text-align:center;margin-top:24px">MANU: THE QUESTS &middot; a gift from Val &#9829;<br>Map &copy; OpenStreetMap contributors</p>';
 }
 function renderAll(){
+  if(map&&fogPrologue!==prologueActive()) buildFog();
   renderHud(); renderMarkers();
   if(tab==='quests') renderQuests();
   if(tab==='player') renderPlayer();
@@ -1328,7 +1361,7 @@ function wirePhoto(){
   $('#cPhX').onclick=()=>{ data=null; pv.hidden=true; im.removeAttribute('src'); b.textContent='ADD PHOTO PROOF'; };
   return ()=>data;
 }
-function startQuest(id){ state.active[id]=true; state.seen[id]=true; saveState(); buzz(15); toast('Mission started. Have fun!'); renderAll(); }
+function startQuest(id){ if(prologueActive()&&id!=='q_intro_mania'){ toast(PROLOGUE_MSG); return; } state.active[id]=true; state.seen[id]=true; saveState(); buzz(15); toast('Mission started. Have fun!'); renderAll(); }
 function askComplete(id){
   const q=quests.find(x=>x.id===id); if(!q||(!isRep(q)&&state.done[id])) return;
   const cd=isRep(q)?cooldown(q):null; if(cd){ toast('On cooldown: '+cd.text+'.'); buzz([30,40,30]); return; }
@@ -1356,6 +1389,8 @@ function askComplete(id){
 function completeQuest(id,o){
   o=o||{};
   const q=quests.find(x=>x.id===id); if(!q) return;
+  if(prologueActive()&&id!=='q_intro_mania'){ toast(PROLOGUE_MSG); return; }
+  const wasPro=prologueActive();
   const rep=isRep(q);
   if(rep){ const cd=cooldown(q); if(cd){ toast('On cooldown: '+cd.text+'.'); return; } } else if(state.done[id]) return;
   const medal = q.fixedGold ? 'gold' : o.quick ? 'bronze' : ((o.proof||o.photo||(o.note&&o.note.length>=3)) ? 'gold' : 'silver');
@@ -1371,6 +1406,7 @@ function completeQuest(id,o){
   else state.done[id]=rec;
   delete state.active[id]; state.seen[id]=true;
   const rpAfter=totalRp(), ra=rankOf(rpAfter);
+  if(wasPro&&id==='q_intro_mania'&&!prologueActive()) introJustDone=true;
   const nu=checkUnlocks();
   saveState();
   if(o.photo){ try{ phPut(id+'_'+rec.ts,o.photo); }catch(e){} }
@@ -1441,10 +1477,21 @@ function showPassed(q,note,r){
   gains.forEach(s=>{ const row=document.querySelector('.mpst [data-st="'+s.k+'"] .segs'); const v=Math.min(STAT_MAX,r.stBefore[s.k]);
     for(let i=0;i<q.stats[s.k]&&v+i<STAT_MAX;i++){ const seg=row.children[v+i]; setTimeout(()=>seg.classList.add('gain'),reduced?0:2000+(n++)*260); } });
   sfxMissionPassed(!!(q.heist||r.newRank>=0||(state.pending&&state.pending.length)||(r.nu&&r.nu.length))); if(r.drop) setTimeout(sfxCash,1500); buzz([20,30,20,30,80]);
-  $('#passedOk').onclick=()=>{ ov.classList.remove('on'); if(pendingToasts){ const pt=pendingToasts; pendingToasts=null; statToasts(pt.q,pt.stBefore,reduced?100:350); } runPending(); };
+  $('#passedOk').onclick=()=>{ ov.classList.remove('on'); if(pendingToasts){ const pt=pendingToasts; pendingToasts=null; statToasts(pt.q,pt.stBefore,reduced?100:350); } if(introJustDone){ introJustDone=false; prologueUnlock(runPending); } else runPending(); };
+}
+function prologueUnlock(next){
+  setTab('map');
+  const rv=$('#reveal'), sm=rv.querySelector('small'), s0=sm.textContent;
+  setTimeout(()=>{
+    sm.textContent='PROLOGUE COMPLETE'; $('#revName').textContent='HEIDELBERG UNLOCKED'; $('#revSub').textContent='SIDE QUESTS AVAILABLE';
+    rv.classList.remove('out'); rv.classList.add('on'); buzz([40,60,40,60,120]); if(!reduced) sfxMissionPassed(true);
+    buildFog(); renderAll(); fitOpen(true);
+    setTimeout(()=>rv.classList.add('out'),reduced?1200:2600);
+    setTimeout(()=>{ rv.classList.remove('on'); sm.textContent=s0; if(next) next(); },reduced?1500:3300);
+  },reduced?50:450);
 }
 function runPending(){
-  if(!state.pending.length) return;
+  if(!state.pending.length||prologueActive()) return;
   const rid=state.pending.shift(); saveState();
   setTab('map'); setTimeout(()=>revealRegion(rid),450);
 }
@@ -1752,6 +1799,7 @@ document.addEventListener('click',e=>{
   if(t.classList.contains('btn')&&t.id!=='rdYes'&&d.sound===undefined) sfxClick();
   if(d.close!==undefined){ if(t.closest('#gmPanel')) closeGM(); else closeModal(); return; }
   if(d.tab){ setTab(d.tab); buzz(6); sfxClick(); return; }
+  if(d.plock!==undefined){ toast(PROLOGUE_MSG); buzz(); return; }
   if(d.fly){ flyRegion(d.fly); return; }
   if(d.complete) return askComplete(d.complete);
   if(d.start) return startQuest(d.start);
