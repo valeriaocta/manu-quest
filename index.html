@@ -49,7 +49,7 @@
    type), add/edit/delete perks, edit unlock thresholds, mark vouchers used, reset,
    export/import JSON (quests, thresholds, rewards, progress, vouchers).
 
- localStorage keys: mq_state_v2, mq_quests_v2, mq_cfg_v2, mq_thresholds_v1, mq_rewards_v2, mq_seeded_v3, mq_seeded_v5, mq_seeded_v6, mq_seeded_v7, mq_seeded_v8
+ localStorage keys: mq_state_v2, mq_quests_v2, mq_cfg_v2, mq_thresholds_v1, mq_rewards_v2, mq_seeded_v3, mq_seeded_v5, mq_seeded_v6, mq_seeded_v7, mq_seeded_v8, mq_seeded_v9
    PHOTO PROOF: optional photos (resized to max 900px, JPEG 0.78) live in IndexedDB, DB "manuQuestsPhotos", store "photos",
    key = questId + '_' + completion ts. Never in localStorage, never in export JSON. Fails silently if IndexedDB is unavailable;
    GM UNDO deletes the photo. The Log tab shows the thumbnail (tap = full-screen lightbox).
@@ -64,7 +64,7 @@
    on those weekdays by device date; after:"<id>" = "UP NEXT" hint once that quest is done.
    Save migration: new seed quests are merged in by id (mq_seeded_v3 remembers which were added,
    so quests deleted in GM mode do not come back); an old placeholder gym is patched in place.
-   37 quests (33 one-time incl. the Intro quest + Christmas Heist + 4 repeatable): 9 Handschuhsheim (incl. Heist + Russian Homework), 11 Centre
+   37 quests (33 one-time incl. the Intro quest + Christmas Heist + 4 repeatable): 8 Handschuhsheim (incl. Heist + Russian Homework), 12 Centre
    (3 repeatable: gym, class, reading), 7 Rest of HD, 5 Walldorf, 5 Mannheim. Unlock thresholds 5 / 9 / 13 completed (was 4 / 8 / 11).
    Economy: 32 one-time quests = about $8,420 at Silver (Gold x1.25) vs the 17-perk shop at $12,250; repeatables bridge the gap.
    REPEATABLE QUESTS (4): q_gym + q_reading (max 1x per calendar day, local device date), q_russian_hw (once every 3 days =
@@ -75,6 +75,7 @@
    [{ts,cash,rp,medal,drop,stats,...}]; state.done[id] keeps the FIRST completion. REGION UNLOCK THRESHOLDS count
    completed quests by id, so a repeatable counts once (its first completion); repeats never add to the count.
    Cash / RP / stats / stat-up toasts / log use every completion.
+   Migration v9 (flag mq_seeded_v9): moves q_intro_mania's pin to Café Bairro, Neuenheim (region r2), once; skipped if the quest was deleted.
    Migration v8 (flag mq_seeded_v8): adds the tutorial quest q_intro_mania ("Breakfast at Mania’s", intro:true -> INTRO badge) as quest #1
    (unshift into stored lists that lack it; GM-deleted stays deleted; nothing else is touched). Runs after v3/v5/v6/v7.
    Migration v7 (flag mq_seeded_v7): retires q_flowers + q_dinner_val (progress entries removed; if q_flowers was done, Mannheim r5 is
@@ -593,7 +594,7 @@ const OLD_SEED = {rw_movie:['Movie pick, no veto',150],rw_dinner:['Homemade favo
 const DROP = {p:.4, vals:[75,100,150]};   // random cash bonus drop for gym / class
 const DEFAULT_QUESTS = [
  // ---- Handschuhsheim ----
- {id:'q_intro_mania', title:'Breakfast at Mania’s', region:'r1', place:'Mania’s, Heidelberg', lat:49.4302, lng:8.6865, xp:50, intro:true,
+ {id:'q_intro_mania', title:'Breakfast at Mania’s', region:'r2', place:'Mania’s place (near Café Bairro, Heidelberg)', lat:49.4147443, lng:8.6907870, xp:50, intro:true,
   objective:'Welcome to Heidelberg Side-Quests! Your first mission is easy: enjoy breakfast at Mania’s. Here’s how the game works — tap any blip on the map (or pick from Missions), do it in real life, then hit COMPLETE MISSION below. Add a photo or quick note for a Gold medal (+25% bonus!). Every mission earns $ Cash, RP, and Stats — spend your cash in the Perks tab and tap SEND TO VAL to claim your rewards. Complete missions to unlock new areas of the map!', heart:'Val can’t wait to hear how breakfast was', note:'Tutorial complete! Welcome to the game, Manu. Now go explore the map! V'},
  {id:'q_heiligenberg', title:'Climb the Holy Mountain', region:'r1', place:'Thingstätte, Heiligenberg', lat:49.42327, lng:8.70626, xp:150,
   objective:'Hike up the Heiligenberg to the Thingstätte amphitheatre. Sit at the top for ten minutes. No phone, only forest.', reward:'Treat yourself: a cold drink on the way down', heart:'Val will be proud of you', note:'You climbed a whole mountain. A small one. But still!'},
@@ -674,7 +675,7 @@ const DEFAULT_QUESTS = [
 ];
 
 /* =========================== STORAGE / STATE =========================== */
-const K = {state:'mq_state_v2', quests:'mq_quests_v2', cfg:'mq_cfg_v2', thr:'mq_thresholds_v1', rewards:'mq_rewards_v2', oldState:'mq_state_v1', oldQuests:'mq_quests_v1', seeded:'mq_seeded_v3', seeded5:'mq_seeded_v5', seeded6:'mq_seeded_v6', seeded7:'mq_seeded_v7', seeded8:'mq_seeded_v8'};
+const K = {state:'mq_state_v2', quests:'mq_quests_v2', cfg:'mq_cfg_v2', thr:'mq_thresholds_v1', rewards:'mq_rewards_v2', oldState:'mq_state_v1', oldQuests:'mq_quests_v1', seeded:'mq_seeded_v3', seeded5:'mq_seeded_v5', seeded6:'mq_seeded_v6', seeded7:'mq_seeded_v7', seeded8:'mq_seeded_v8', seeded9:'mq_seeded_v9'};
 const mem = {};
 function lsGet(k){ try{ return localStorage.getItem(k); }catch(e){ return mem[k]||null; } }
 function lsSet(k,v){ try{ localStorage.setItem(k,v); }catch(e){ mem[k]=v; } }
@@ -787,6 +788,14 @@ function seedV8(list,seeded){
   if(!list.some(q=>q.id==='q_intro_mania')){ const d=DEFAULT_QUESTS.find(q=>q.id==='q_intro_mania'); if(d) list.unshift(JSON.parse(JSON.stringify(d))); }
   return list;
 }
+/* v9 seed (flag mq_seeded_v9): moves q_intro_mania's pin to Café Bairro (region r2) once; never re-adds a deleted quest. */
+function seedV9(list,seeded){
+  if(seeded.includes('patch_v9')) return list;
+  seeded.push('patch_v9');
+  const q=list.find(x=>x.id==='q_intro_mania'), d=DEFAULT_QUESTS.find(x=>x.id==='q_intro_mania');
+  if(q && d){ const c=JSON.parse(JSON.stringify({lat:d.lat,lng:d.lng,place:d.place,region:d.region})); q.lat=c.lat; q.lng=c.lng; q.place=c.place; q.region=c.region; }
+  return list;
+}
 DEFAULT_QUESTS.forEach((q,i)=>{ DEFAULT_QUESTS[i]=normQuest(q); });
 let quests = jget(K.quests,null);
 if(!Array.isArray(quests)||!quests.length) quests = jget(K.oldQuests,null);       // migrate v1
@@ -804,6 +813,7 @@ if(!Array.isArray(quests)||!quests.length) quests = JSON.parse(JSON.stringify(DE
 { const s6=jget(K.seeded6,[]); quests=seedV6(quests,s6); jset(K.seeded6,s6); }
 { const s7=jget(K.seeded7,[]); quests=seedV7(quests,s7); jset(K.seeded7,s7); }
 { const s8=jget(K.seeded8,[]); quests=seedV8(quests,s8); jset(K.seeded8,s8); }
+{ const s9=jget(K.seeded9,[]); quests=seedV9(quests,s9); jset(K.seeded9,s9); }
 quests = quests.map(normQuest); jset(K.quests,quests);
 let state = normState(jget(K.state,null)||jget(K.oldState,{}), quests); jset(K.state,state);
 let cfg   = Object.assign({units:'km', sound:true, pin:DEFAULT_PIN, loc:null}, jget(K.cfg,{}));
