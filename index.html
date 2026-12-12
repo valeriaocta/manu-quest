@@ -49,7 +49,7 @@
    type), add/edit/delete perks, edit unlock thresholds, mark vouchers used, reset,
    export/import JSON (quests, thresholds, rewards, progress, vouchers).
 
- localStorage keys: mq_state_v2, mq_quests_v2, mq_cfg_v2, mq_thresholds_v1, mq_rewards_v2, mq_seeded_v3, mq_seeded_v5, mq_seeded_v6, mq_seeded_v7, mq_seeded_v8, mq_seeded_v9, mq_seeded_v10
+ localStorage keys: mq_state_v2, mq_quests_v2, mq_cfg_v2, mq_thresholds_v1, mq_rewards_v2, mq_seeded_v3, mq_seeded_v5, mq_seeded_v6, mq_seeded_v7, mq_seeded_v8, mq_seeded_v9, mq_seeded_v10, mq_seeded_v11
    PHOTO PROOF: optional photos (resized to max 900px, JPEG 0.78) live in IndexedDB, DB "manuQuestsPhotos", store "photos",
    key = questId + '_' + completion ts. Never in localStorage, never in export JSON. Fails silently if IndexedDB is unavailable;
    GM UNDO deletes the photo. The Log tab shows the thumbnail (tap = full-screen lightbox).
@@ -76,6 +76,7 @@
    completed quests by id, so a repeatable counts once (its first completion); repeats never add to the count.
    Cash / RP / stats / stat-up toasts / log use every completion.
    Migration v9 (flag mq_seeded_v9): moves q_intro_mania's pin in Neuenheim (region r2), once; skipped if the quest was deleted.
+   Migration v11 (flag mq_seeded_v11): once; re-adds q_intro_mania only if missing AND the v8 seed never ran (else it was GM-deleted and stays deleted); ensures intro:true and restores lat/lng/place/region only if invalid/empty.
    Migration v10 (flag mq_seeded_v10): replaces the old q_intro_mania label that mentioned a nearby café with 'Mania’s place, Heidelberg', once; only if the label still contains that café name; skipped if the quest was deleted.
    Migration v8 (flag mq_seeded_v8): adds the tutorial quest q_intro_mania ("Breakfast at Mania’s", intro:true -> INTRO badge) as quest #1
    (unshift into stored lists that lack it; GM-deleted stays deleted; nothing else is touched). Runs after v3/v5/v6/v7.
@@ -179,6 +180,7 @@ body.sheetopen #mapbtns{display:none}
 .ring.r2{animation-delay:.75s}
 @keyframes ring{0%{transform:scale(1);opacity:.95}100%{transform:scale(2.5);opacity:0}}
 .nb{position:absolute;left:41px;top:-3px;width:15px;height:15px;background:var(--yellow);color:#000;font:700 12px/15px var(--hd);text-align:center;border:1px solid #000;z-index:3}
+.ib{position:absolute;left:50%;top:-9px;transform:translateX(-50%);background:var(--yellow);color:#000;font:700 10px/12px var(--hd);letter-spacing:.06em;padding:0 4px;border:1px solid #000;white-space:nowrap;z-index:3}
 .dp{position:absolute;left:50%;top:35px;transform:translateX(-50%);background:rgba(0,0,0,.88);color:#fff;font:600 11px/15px var(--bd);padding:1px 6px;border:1px solid rgba(255,255,255,.3);white-space:nowrap}
 .cluster{width:40px;height:40px;border-radius:50%;background:#111;border:2.5px solid #fff;display:grid;place-items:center;font:700 16px var(--hd);box-shadow:0 0 0 1px rgba(0,0,0,.5)}
 .cluster.grey{background:#777}
@@ -334,6 +336,7 @@ label.f{display:block;margin:11px 0 4px;font:600 11px var(--hd);letter-spacing:.
 .entry .am small{font:600 12px var(--hd);color:var(--blue);letter-spacing:.05em}
 /* ---- modal / overlays ---- */
 .overlay{position:fixed;inset:0;z-index:2000;display:none}
+#modal{z-index:2100}
 .overlay.on{display:block}
 .modalbg{position:absolute;inset:0;background:rgba(0,0,0,.7)}
 .modal{position:absolute;left:10px;right:10px;top:50%;transform:translateY(-50%);max-height:calc(100% - 30px - var(--sat));overflow-y:auto;background:#0e0e0f;border:1px solid var(--line);padding:16px 14px 14px;border-top:4px solid #fff}
@@ -676,7 +679,7 @@ const DEFAULT_QUESTS = [
 ];
 
 /* =========================== STORAGE / STATE =========================== */
-const K = {state:'mq_state_v2', quests:'mq_quests_v2', cfg:'mq_cfg_v2', thr:'mq_thresholds_v1', rewards:'mq_rewards_v2', oldState:'mq_state_v1', oldQuests:'mq_quests_v1', seeded:'mq_seeded_v3', seeded5:'mq_seeded_v5', seeded6:'mq_seeded_v6', seeded7:'mq_seeded_v7', seeded8:'mq_seeded_v8', seeded9:'mq_seeded_v9', seeded10:'mq_seeded_v10'};
+const K = {state:'mq_state_v2', quests:'mq_quests_v2', cfg:'mq_cfg_v2', thr:'mq_thresholds_v1', rewards:'mq_rewards_v2', oldState:'mq_state_v1', oldQuests:'mq_quests_v1', seeded:'mq_seeded_v3', seeded5:'mq_seeded_v5', seeded6:'mq_seeded_v6', seeded7:'mq_seeded_v7', seeded8:'mq_seeded_v8', seeded9:'mq_seeded_v9', seeded10:'mq_seeded_v10', seeded11:'mq_seeded_v11'};
 const mem = {};
 function lsGet(k){ try{ return localStorage.getItem(k); }catch(e){ return mem[k]||null; } }
 function lsSet(k,v){ try{ localStorage.setItem(k,v); }catch(e){ mem[k]=v; } }
@@ -805,6 +808,18 @@ function seedV10(list,seeded){
   if(q && d && typeof q.place==='string' && /bairro/i.test(q.place)) q.place=JSON.parse(JSON.stringify(d.place));
   return list;
 }
+/* v11 seed (flag mq_seeded_v11): intro quest safety net, once. GM deletions stay deleted (only re-adds if v8 seed never ran). */
+function seedV11(list,seeded,s8){
+  if(seeded.includes('patch_v11')) return list;
+  seeded.push('patch_v11');
+  const d=DEFAULT_QUESTS.find(x=>x.id==='q_intro_mania'); if(!d) return list;
+  const q=list.find(x=>x.id==='q_intro_mania');
+  if(!q){ if(!(Array.isArray(s8)&&s8.includes('q_intro_mania'))) list.unshift(JSON.parse(JSON.stringify(d))); return list; }
+  q.intro=true;
+  if(!Number.isFinite(q.lat)||!Number.isFinite(q.lng)){ q.lat=d.lat; q.lng=d.lng; q.place=d.place; q.region=d.region; }
+  if(!q.place) q.place=d.place;
+  return list;
+}
 DEFAULT_QUESTS.forEach((q,i)=>{ DEFAULT_QUESTS[i]=normQuest(q); });
 let quests = jget(K.quests,null);
 if(!Array.isArray(quests)||!quests.length) quests = jget(K.oldQuests,null);       // migrate v1
@@ -824,6 +839,7 @@ if(!Array.isArray(quests)||!quests.length) quests = JSON.parse(JSON.stringify(DE
 { const s8=jget(K.seeded8,[]); quests=seedV8(quests,s8); jset(K.seeded8,s8); }
 { const s9=jget(K.seeded9,[]); quests=seedV9(quests,s9); jset(K.seeded9,s9); }
 { const s10=jget(K.seeded10,[]); quests=seedV10(quests,s10); jset(K.seeded10,s10); }
+{ const s11=jget(K.seeded11,[]); quests=seedV11(quests,s11,jget(K.seeded8,[])); jset(K.seeded11,s11); }
 quests = quests.map(normQuest); jset(K.quests,quests);
 let state = normState(jget(K.state,null)||jget(K.oldState,{}), quests); jset(K.state,state);
 let cfg   = Object.assign({units:'km', sound:true, pin:DEFAULT_PIN, loc:null}, jget(K.cfg,{}));
@@ -907,8 +923,9 @@ function undoEntry(id,ts){
   if(r&&r.length){ const i=r.findIndex(e=>e.ts===ts); if(i>=0) r.splice(i,1); if(!r.length){ delete state.repeats[id]; delete state.done[id]; } else state.done[id]=Object.assign({},r[0]); }
   else delete state.done[id];
 }
+function isIntro(q){ return !!q&&(q.intro===true||q.id==='q_intro_mania'); }
 function status(q){ if(isRep(q)){ if(!unlocked(q.region)) return 'locked'; if(cooldown(q)) return 'cool'; return state.active[q.id]?'active':(state.seen[q.id]?'seen':'new'); }
-  if(state.done[q.id]) return 'done'; if(!unlocked(q.region)) return 'locked'; if(!timeOpen(q)) return 'timed'; if(state.active[q.id]) return 'active'; return state.seen[q.id]?'seen':'new'; }
+  if(state.done[q.id]) return 'done'; if(!unlocked(q.region)&&!isIntro(q)) return 'locked'; if(!timeOpen(q)) return 'timed'; if(state.active[q.id]) return 'active'; return state.seen[q.id]?'seen':'new'; }
 function doneCount(){ return Object.keys(state.done).length; }
 const sumDone = f=>allDone().reduce((a,d)=>a+(f(d)||0),0);
 function totalRp(){ return sumDone(d=>d.rp); }
@@ -1010,22 +1027,30 @@ function buildFog(){
 function pinIcon(q,st){
   const sel=selId===q.id;
   const chip = (st==='locked'||st==='timed') ? '' : '<div class="dp">'+(st==='done'?'DONE':st==='cool'?cooldown(q).short:distTo(q))+'</div>';
-  const rings = (sel||st==='active'||(st!=='locked'&&st!=='timed'&&classToday(q))) ? '<span class="ring"></span><span class="ring r2"></span>' : '';
+  const rings = (sel||(st!=='locked'&&st!=='timed'&&classToday(q))) ? '<span class="ring"></span><span class="ring r2"></span>' : '';
   const nb = st==='new' ? '<span class="nb">!</span>' : '';
+  const intro = (isIntro(q)&&st!=='done') ? '<span class="ib">INTRO</span>' : '';
   let b=blipHtml(q,st==='seen'||st==='active'||st==='new'?'on':st);
   if(sel) b=b.replace('class="blip ','class="blip sel ');
-  return L.divIcon({className:'',iconSize:[64,54],iconAnchor:[32,17],html:'<div class="bw">'+rings+b+nb+chip+'</div>'});
+  return L.divIcon({className:'',iconSize:[64,54],iconAnchor:[32,17],html:'<div class="bw">'+rings+b+nb+chip+intro+'</div>'});
 }
 function renderMarkers(){
   if(!map) return;
   markerLayer.clearLayers();
   const z=map.getZoom(), PX=40;
   const groups=[];
-  quests.forEach(q=>{
+  const introQs=quests.filter(isIntro);
+  quests.filter(q=>!isIntro(q)).forEach(q=>{
     const p=map.project([q.lat,q.lng],z);
     let g=groups.find(g=>Math.hypot(g.x-p.x,g.y-p.y)<PX && g.items.length<99);
     if(g){ g.items.push(q); const n=g.items.length; g.x=(g.x*(n-1)+p.x)/n; g.y=(g.y*(n-1)+p.y)/n; }
     else groups.push({x:p.x,y:p.y,items:[q]});
+  });
+  introQs.forEach(q=>{
+    const st=status(q);
+    const m=L.marker([q.lat,q.lng],{icon:pinIcon(q,st),title:q.title,keyboard:true,riseOnHover:true,zIndexOffset:selId===q.id?900:800});
+    m.on('click',()=>openSheet(q.id));
+    m.addTo(markerLayer);
   });
   groups.forEach(g=>{
     if(g.items.length===1 || z>=17){
@@ -1182,11 +1207,13 @@ function setTab(t){
 function renderQuests(){
   let h='<h1 class="page">Missions</h1><p class="sub">From Val. All of them are just for you.</p>';
   h+='<div class="seg"><button data-qf="todo" class="'+(qFilter==='todo'?'on':'')+'">TO DO</button><button data-qf="all" class="'+(qFilter==='all'?'on':'')+'">ALL</button></div>';
+  { const iq=quests.filter(q=>isIntro(q)&&(qFilter==='all'||!state.done[q.id]));
+    if(iq.length) h+='<div class="stack">'+iq.map(q=>cardHtml(q,{list:true})).join('')+'</div>'; }
   REGIONS.forEach(r=>{
     const list=quests.filter(q=>q.region===r.id);
     if(unlocked(r.id)){
       const rest=q=>isRep(q)?!!cooldown(q):!!state.done[q.id];
-      const shown=list.filter(q=>qFilter==='all'||!state.done[q.id]||isRep(q));
+      const shown=list.filter(q=>!isIntro(q)).filter(q=>qFilter==='all'||!state.done[q.id]||isRep(q));
       const dn=list.filter(q=>state.done[q.id]).length;
       h+='<div class="rhead"><span>'+esc(r.name.toUpperCase())+'</span><small>'+dn+'/'+list.length+' passed</small></div>';
       h+= shown.length ? '<div class="stack">'+shown.sort((a,b)=>(rest(a)?1:0)-(rest(b)?1:0)).map(q=>cardHtml(q,{list:true})).join('')+'</div>' : '<div class="empty">All passed here. Respect.</div>';
@@ -1247,6 +1274,7 @@ function renderSettings(){
   +(gm?'<div class="srow"><div>Game Master mode is ON</div><button class="btn gold sm press" style="flex:none" data-gmpanel>OPEN PANEL</button></div>'
       :'<div class="pinrow"><input id="pinIn" type="password" inputmode="numeric" maxlength="8" placeholder="PIN" aria-label="Game master PIN"><button class="btn sm press" style="flex:none" data-pin>ENTER</button></div>')
   +'</div>'
+  +'<div style="text-align:center;margin-top:22px"><button class="btn warn sm press" style="flex:none;min-height:36px;font-size:11px;opacity:.85" data-fullreset>RESET PROGRESS</button></div>'
   +'<p class="sub" style="text-align:center;margin-top:24px">MANU: THE QUESTS &middot; a gift from Val &#9829;<br>Map &copy; OpenStreetMap contributors</p>';
 }
 function renderAll(){
@@ -1678,7 +1706,7 @@ function openGM(){
    +'<h3 class="sec">PIN</h3><div class="pinrow" style="padding:0"><input id="newPin" type="text" inputmode="numeric" maxlength="8" placeholder="New PIN" value="'+esc(cfg.pin)+'"><button class="btn sec sm press" style="flex:none" data-savepin>CHANGE</button></div>'
    +'<h3 class="sec">BACKUP</h3><div class="btns"><button class="btn sec sm press" data-export>DOWNLOAD JSON</button><button class="btn sec sm press" data-copyjson>COPY JSON</button></div>'
    +'<label class="f">Paste JSON to import</label><textarea id="impTxt" placeholder="Paste exported JSON here"></textarea><div class="btns"><button class="btn sec sm press" data-import>IMPORT</button><label class="btn sec sm press" style="cursor:pointer">LOAD FILE<input type="file" accept="application/json,.json" id="impFile" hidden></label></div>'
-   +'<h3 class="sec">DANGER ZONE</h3><div class="btns"><button class="btn warn sm press" data-reset>RESET PROGRESS</button><button class="btn warn sm press" data-restoreq>RESTORE DEFAULT QUESTS</button></div>'
+   +'<h3 class="sec">DANGER ZONE</h3><button class="btn warn press" style="width:100%;min-height:52px;font-size:16px;margin-bottom:8px" data-reset>RESET PROGRESS</button><div class="btns"><button class="btn warn sm press" data-restoreq>RESTORE DEFAULT QUESTS</button></div>'
    +'<div class="row"><button class="btn press" data-close>CLOSE</button></div>';
   $('#gmPanel').classList.add('on');
 }
@@ -1696,6 +1724,21 @@ function importData(txt){
   if(d.thresholds) REGIONS.forEach(r=>{ if(r.unlock&&isFinite(d.thresholds[r.id])) r.unlock.total=+d.thresholds[r.id]; }); saveThr();
   if(d.progress&&d.progress.done){ state=normState(d.progress,quests); saveState(); }
   buildFog(); renderAll(); fitOpen(false); toast('Imported '+quests.length+' quests.'); openGM();
+}
+function fullReset(){
+  showModal('<h2>Reset progress?</h2><p class="sub">Reset all progress, cash, RP, vouchers &amp; photos back to start?</p><div class="row"><button class="btn sec press" data-close>CANCEL</button><button class="btn warn press" id="rst1">CONTINUE</button></div>');
+  $('#rst1').onclick=()=>{
+    showModal('<h2>Are you sure?</h2><p class="sub">This cannot be undone. The game goes back to Day 1.</p><div class="row"><button class="btn sec press" data-close>CANCEL</button><button class="btn warn press" id="rst2">YES, RESET EVERYTHING</button></div>');
+    $('#rst2').onclick=()=>{
+      let went=false; const go=()=>{ if(went) return; went=true; try{ location.reload(); }catch(e){} };
+      try{ const ks=[]; for(let i=0;i<localStorage.length;i++){ const k=localStorage.key(i); if(k&&(k.indexOf('mq_')===0||k.indexOf('manuQuests')===0)) ks.push(k); } ks.forEach(k=>localStorage.removeItem(k)); }catch(e){}
+      try{ Object.keys(mem).forEach(k=>delete mem[k]); }catch(e){}
+      try{ const ks=[]; for(let i=0;i<sessionStorage.length;i++){ const k=sessionStorage.key(i); if(k&&k.indexOf('mq_')===0) ks.push(k); } ks.forEach(k=>sessionStorage.removeItem(k)); }catch(e){}
+      setTimeout(go,1500);
+      const del=()=>{ try{ const r=indexedDB.deleteDatabase('manuQuestsPhotos'); r.onsuccess=r.onerror=r.onblocked=go; }catch(e){ go(); } };
+      try{ if(phDbP){ phDbP.then(db=>{ try{ db.close(); }catch(e){} del(); },del); phDbP=null; } else del(); }catch(e){ del(); }
+    };
+  };
 }
 function resetProgress(){
   showModal('<h2>Reset progress?</h2><p class="sub">RP, cash, medals, vouchers and unlocked areas go back to the start. The quest list and perks stay.</p><div class="row"><button class="btn sec press" data-close>CANCEL</button><button class="btn warn press" id="rstYes">RESET</button></div>');
@@ -1737,7 +1780,7 @@ document.addEventListener('click',e=>{
   if(d.export!==undefined){ const b=new Blob([exportData()],{type:'application/json'}),a=document.createElement('a'); a.href=URL.createObjectURL(b); a.download='manu-quests-backup.json'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(a.href),2000); toast('Backup downloaded.'); return; }
   if(d.copyjson!==undefined){ const s=exportData(); (navigator.clipboard?navigator.clipboard.writeText(s):Promise.reject()).then(()=>toast('JSON copied.'),()=>{ $('#impTxt').value=s; $('#impTxt').select(); toast('Copy it from the box below.'); }); return; }
   if(d.import!==undefined) return importData($('#impTxt').value);
-  if(d.reset!==undefined) return resetProgress();
+  if(d.reset!==undefined||d.fullreset!==undefined) return fullReset();
   if(d.restoreq!==undefined){ quests=JSON.parse(JSON.stringify(DEFAULT_QUESTS)); saveQuests(); renderAll(); buildFog(); openGM(); toast('Default quests restored.'); return; }
 });
 document.addEventListener('change',e=>{ if(e.target.id==='impFile'&&e.target.files[0]){ const r=new FileReader(); r.onload=()=>importData(r.result); r.readAsText(e.target.files[0]); } });
