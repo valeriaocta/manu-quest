@@ -49,7 +49,7 @@
    type), add/edit/delete perks, edit unlock thresholds, mark vouchers used, reset,
    export/import JSON (quests, thresholds, rewards, progress, vouchers).
 
- localStorage keys: mq_state_v2, mq_quests_v2, mq_cfg_v2, mq_thresholds_v1, mq_rewards_v2, mq_seeded_v3, mq_seeded_v5, mq_seeded_v6, mq_seeded_v7
+ localStorage keys: mq_state_v2, mq_quests_v2, mq_cfg_v2, mq_thresholds_v1, mq_rewards_v2, mq_seeded_v3, mq_seeded_v5, mq_seeded_v6, mq_seeded_v7, mq_seeded_v8
    PHOTO PROOF: optional photos (resized to max 900px, JPEG 0.78) live in IndexedDB, DB "manuQuestsPhotos", store "photos",
    key = questId + '_' + completion ts. Never in localStorage, never in export JSON. Fails silently if IndexedDB is unavailable;
    GM UNDO deletes the photo. The Log tab shows the thumbnail (tap = full-screen lightbox).
@@ -64,7 +64,7 @@
    on those weekdays by device date; after:"<id>" = "UP NEXT" hint once that quest is done.
    Save migration: new seed quests are merged in by id (mq_seeded_v3 remembers which were added,
    so quests deleted in GM mode do not come back); an old placeholder gym is patched in place.
-   36 quests (32 one-time incl. Christmas Heist + 4 repeatable): 8 Handschuhsheim (incl. Heist + Russian Homework), 11 Centre
+   37 quests (33 one-time incl. the Intro quest + Christmas Heist + 4 repeatable): 9 Handschuhsheim (incl. Heist + Russian Homework), 11 Centre
    (3 repeatable: gym, class, reading), 7 Rest of HD, 5 Walldorf, 5 Mannheim. Unlock thresholds 5 / 9 / 13 completed (was 4 / 8 / 11).
    Economy: 32 one-time quests = about $8,420 at Silver (Gold x1.25) vs the 17-perk shop at $12,250; repeatables bridge the gap.
    REPEATABLE QUESTS (4): q_gym + q_reading (max 1x per calendar day, local device date), q_russian_hw (once every 3 days =
@@ -75,6 +75,8 @@
    [{ts,cash,rp,medal,drop,stats,...}]; state.done[id] keeps the FIRST completion. REGION UNLOCK THRESHOLDS count
    completed quests by id, so a repeatable counts once (its first completion); repeats never add to the count.
    Cash / RP / stats / stat-up toasts / log use every completion.
+   Migration v8 (flag mq_seeded_v8): adds the tutorial quest q_intro_mania ("Breakfast at Mania’s", intro:true -> INTRO badge) as quest #1
+   (unshift into stored lists that lack it; GM-deleted stays deleted; nothing else is touched). Runs after v3/v5/v6/v7.
    Migration v7 (flag mq_seeded_v7): retires q_flowers + q_dinner_val (progress entries removed; if q_flowers was done, Mannheim r5 is
    added to state.unlocked so no progress is lost), patches q_surprise_date to the new seed (now the story quest opening Mannheim)
    and the cash of 21 re-tuned quests, adds the 7 new quests by id (GM-deleted ones do not return), adds the 4 new perks by id
@@ -552,7 +554,7 @@ const NOTES = ['Look at you, taking care of yourself. I love it. xx V','I’m so
 /* Blip categories: color + glyph */
 const CATS = {val:{n:"Val's quest",c:'#4aa3df',g:'V'},gym:{n:'Gym',c:'#e0662b',g:'dumbbell'},book:{n:'Books',c:'#8a63d2',g:'book'},coffee:{n:'Coffee & food',c:'#a9774a',g:'cup'},gelato:{n:'Gelato',c:'#d65c93',g:'cone'},friends:{n:'Friends & family',c:'#2fae74',g:'people'},side:{n:'Side quest',c:'#8fbf3a',g:'?'},story:{n:'Story quest',c:'#f2b705',g:'star'},xmas:{n:'Christmas Heist',c:'#d99a00',g:'xmas'},squash:{n:'Squash',c:'#d6382f',g:'racket'},spa:{n:'Spa & Thermal',c:'#2a9fa8',g:'drop'},night:{n:'Live night',c:'#9b4fd0',g:'music'}};
 /* Per-quest economy + blip + stat boosts (applied to the seed below). [cash, cat, stats] */
-const QMETA = { q_heiligenberg:[480,'val',{sta:2,str:1}], q_philosophenweg:[240,'val',{sta:1,chl:1}],
+const QMETA = { q_intro_mania:[100,'friends',{chl:1,soc:1}], q_heiligenberg:[480,'val',{sta:2,str:1}], q_philosophenweg:[240,'val',{sta:1,chl:1}],
   q_gym:[0,'gym',{sta:1,str:1}], q_reading:[180,'book',{int:1,chl:1}],
   q_friends:[400,'friends',{soc:3,chl:1}], q_museum:[220,'side',{int:2}], q_cinema:[240,'side',{chl:1,int:1}], q_sunset:[220,'val',{chl:1,sta:1}],
   q_picnic:[80,'val',{chl:2,soc:1}], q_restaurant:[300,'coffee',{soc:1,chl:1}],
@@ -591,6 +593,8 @@ const OLD_SEED = {rw_movie:['Movie pick, no veto',150],rw_dinner:['Homemade favo
 const DROP = {p:.4, vals:[75,100,150]};   // random cash bonus drop for gym / class
 const DEFAULT_QUESTS = [
  // ---- Handschuhsheim ----
+ {id:'q_intro_mania', title:'Breakfast at Mania’s', region:'r1', place:'Mania’s, Heidelberg', lat:49.4302, lng:8.6865, xp:50, intro:true,
+  objective:'Welcome to Heidelberg Side-Quests! Your first mission is easy: enjoy breakfast at Mania’s. Here’s how the game works — tap any blip on the map (or pick from Missions), do it in real life, then hit COMPLETE MISSION below. Add a photo or quick note for a Gold medal (+25% bonus!). Every mission earns $ Cash, RP, and Stats — spend your cash in the Perks tab and tap SEND TO VAL to claim your rewards. Complete missions to unlock new areas of the map!', heart:'Val can’t wait to hear how breakfast was', note:'Tutorial complete! Welcome to the game, Manu. Now go explore the map! V'},
  {id:'q_heiligenberg', title:'Climb the Holy Mountain', region:'r1', place:'Thingstätte, Heiligenberg', lat:49.42327, lng:8.70626, xp:150,
   objective:'Hike up the Heiligenberg to the Thingstätte amphitheatre. Sit at the top for ten minutes. No phone, only forest.', reward:'Treat yourself: a cold drink on the way down', heart:'Val will be proud of you', note:'You climbed a whole mountain. A small one. But still!'},
  {id:'q_philosophenweg', title:'Walk Like a Philosopher', region:'r1', place:'Philosophenweg', lat:49.42082, lng:8.71953, xp:80,
@@ -670,7 +674,7 @@ const DEFAULT_QUESTS = [
 ];
 
 /* =========================== STORAGE / STATE =========================== */
-const K = {state:'mq_state_v2', quests:'mq_quests_v2', cfg:'mq_cfg_v2', thr:'mq_thresholds_v1', rewards:'mq_rewards_v2', oldState:'mq_state_v1', oldQuests:'mq_quests_v1', seeded:'mq_seeded_v3', seeded5:'mq_seeded_v5', seeded6:'mq_seeded_v6', seeded7:'mq_seeded_v7'};
+const K = {state:'mq_state_v2', quests:'mq_quests_v2', cfg:'mq_cfg_v2', thr:'mq_thresholds_v1', rewards:'mq_rewards_v2', oldState:'mq_state_v1', oldQuests:'mq_quests_v1', seeded:'mq_seeded_v3', seeded5:'mq_seeded_v5', seeded6:'mq_seeded_v6', seeded7:'mq_seeded_v7', seeded8:'mq_seeded_v8'};
 const mem = {};
 function lsGet(k){ try{ return localStorage.getItem(k); }catch(e){ return mem[k]||null; } }
 function lsSet(k,v){ try{ localStorage.setItem(k,v); }catch(e){ mem[k]=v; } }
@@ -776,6 +780,13 @@ function seedV7(list,seeded){
   V7_NEW.forEach(id=>{ if(seeded.includes(id)) return; seeded.push(id); if(!list.some(q=>q.id===id)){ const d=DEFAULT_QUESTS.find(q=>q.id===id); if(d) list.push(cp(d)); } });
   return list;
 }
+/* v8 seed (flag mq_seeded_v8): adds the tutorial quest q_intro_mania as quest #1 once; GM deletion sticks. */
+function seedV8(list,seeded){
+  if(seeded.includes('q_intro_mania')) return list;
+  seeded.push('q_intro_mania');
+  if(!list.some(q=>q.id==='q_intro_mania')){ const d=DEFAULT_QUESTS.find(q=>q.id==='q_intro_mania'); if(d) list.unshift(JSON.parse(JSON.stringify(d))); }
+  return list;
+}
 DEFAULT_QUESTS.forEach((q,i)=>{ DEFAULT_QUESTS[i]=normQuest(q); });
 let quests = jget(K.quests,null);
 if(!Array.isArray(quests)||!quests.length) quests = jget(K.oldQuests,null);       // migrate v1
@@ -792,6 +803,7 @@ if(!Array.isArray(quests)||!quests.length) quests = JSON.parse(JSON.stringify(DE
 { const s5=jget(K.seeded5,[]); seedV5(quests,s5); jset(K.seeded5,s5); }
 { const s6=jget(K.seeded6,[]); quests=seedV6(quests,s6); jset(K.seeded6,s6); }
 { const s7=jget(K.seeded7,[]); quests=seedV7(quests,s7); jset(K.seeded7,s7); }
+{ const s8=jget(K.seeded8,[]); quests=seedV8(quests,s8); jset(K.seeded8,s8); }
 quests = quests.map(normQuest); jset(K.quests,quests);
 let state = normState(jget(K.state,null)||jget(K.oldState,{}), quests); jset(K.state,state);
 let cfg   = Object.assign({units:'km', sound:true, pin:DEFAULT_PIN, loc:null}, jget(K.cfg,{}));
@@ -1089,7 +1101,7 @@ function cardHtml(q,opt){
   const repBox = rep ? '<div class="repbox"><b>'+(n?'Completed '+n+'&times;':'Not completed yet')+'</b><span>'+repRule(q)+(repProg(q)?' · '+repProg(q):'')+'</span><em class="'+(cd?'cd':'ok')+'">'+(cd?'Cooldown: '+esc(cd.text):'Available now')+'</em></div>'
     +(last?'<div class="medalrow">'+medalSvg(last.medal,24)+'<span>Last run: '+new Date(last.ts).toLocaleDateString('en-GB',{day:'numeric',month:'short'})+' · '+(last.drop===true?'bonus drop '+money(last.cash):last.drop===false?'stats &amp; RP':money(last.cash))+' · '+last.rp+' RP</span></div>':'') : '';
   const tip = (!done && !cd && !opt.list) ? '<p class="tip">'+(near?'Looks like you’re at the place. Go for it!':'It counts whenever you say so. Val trusts you.')+' <a style="color:#bbb" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&travelmode=walking&destination='+q.lat+','+q.lng+'">Open in Maps</a></p>' : '';
-  return '<article class="mc pl'+((q.feat||q.heist)&&!done?' feat':'')+(q.heist&&!done?' xm':'')+'"><div class="mchd">MISSION '+tag+feat+nextTag+dayTag+story+(near&&!done?'<span class="tg o">YOU’RE HERE</span>':'')+'<span class="sp"></span>'+(done?'':'<span class="pill">'+distTo(q)+'</span>')+'</div><div class="mcb">'
+  return '<article class="mc pl'+((q.feat||q.heist)&&!done?' feat':'')+(q.heist&&!done?' xm':'')+'"><div class="mchd">MISSION '+((q.intro||q.id==='q_intro_mania')&&!done?'<span class="tg g">INTRO</span>':'')+tag+feat+nextTag+dayTag+story+(near&&!done?'<span class="tg o">YOU’RE HERE</span>':'')+'<span class="sp"></span>'+(done?'':'<span class="pill">'+distTo(q)+'</span>')+'</div><div class="mcb">'
    +'<div class="mcttl"><div class="bl">'+blipHtml(q,done?'done':'on')+'</div><h3>'+esc(q.title)+'</h3></div>'
    +'<div class="giver"><span class="vb">V</span><span>Mission giver: <b>VAL</b></span></div>'
    +'<p class="obj">'+esc(q.objective)+'</p>'
